@@ -1,0 +1,73 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { pool } from '../db.js';
+import { parse, httpError, id } from '../http.js';
+import { CATEGORIES } from '../data/skills.js';
+import { getSkillCatalog } from '../services/catalog.js';
+import { searchJobs, getJob } from '../services/jobSearch.js';
+
+const zip = z.string().trim().regex(/^\d{5}$/, 'Enter a 5-digit ZIP code');
+
+export function publicRoutes(db = pool) {
+  const r = Router();
+
+  r.get('/meta', async (_req, res) => {
+    const catalog = await getSkillCatalog(db);
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json({
+      categories: CATEGORIES,
+      skills: catalog.skills.map((s) => ({ id: s.id, name: s.name, category: s.category })),
+      radiusOptions: [10, 25, 50, 100, 250],
+      degreeLevels: [['high_school', 'High school'], ['associate', 'Associate'], ['bachelor', 'Bachelor’s'], ['master', 'Master’s'], ['doctoral', 'Doctoral'], ['bootcamp', 'Bootcamp / certificate'], ['other', 'Other']],
+    });
+  });
+
+  r.get('/stats', async (_req, res) => {
+    const { rows: [s] } = await db.query(
+      `select count(*)::int as open_jobs,
+              count(*) filter (where job_type = 'internship')::int as internships,
+              count(*) filter (where job_type = 'entry_level')::int as entry_level,
+              count(*) filter (where workplace = 'remote')::int as remote,
+              count(distinct company_name)::int as employers
+         from jobs where status = 'open'`);
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json({ openJobs: s.open_jobs, internships: s.internships, entryLevel: s.entry_level, remote: s.remote, employers: s.employers });
+  });
+
+  r.get('/zip/:zip', async (req, res) => {
+    const z5 = parse(zip, req.params.zip);
+    const { rows: [z] } = await db.query('select zip, city, state from zip_codes where zip = $1', [z5]);
+    if (!z) throw httpError(404, 'We don’t recognize that ZIP code.');
+    res.json(z);
+  });
+
+  r.get('/jobs', async (req, res) => {
+    const q = parse(z.object({
+      q: z.string().trim().max(120).optional().default(''),
+      zip: zip.optional().or(z.literal('')),
+      radius: z.coerce.number().int().refine((v) => [10, 25, 50, 100, 250].includes(v), 'Choose 10, 25, 50, 100 or 250 miles').optional(),
+      type: z.enum(['', 'internship', 'entry_level']).optional().default(''),
+      workplace: z.enum(['any', 'remote', 'onsite']).optional().default('any'),
+      category: z.string().trim().max(60).optional().default(''),
+      sort: z.enum(['', 'match', 'newest', 'closing', 'distance']).optional().default(''),
+      page: z.coerce.number().int().min(1).max(500).optional().default(1),
+      pageSize: z.coerce.number().int().min(1).max(50).optional().default(20),
+    }), req.query);
+    const result = await searchJobs({
+      q: q.q, zip: q.zip || null, radius: q.radius, types: q.type ? [q.type] : [], workplace: q.workplace,
+      category: q.category || null, sort: q.sort, page: q.page, pageSize: q.pageSize,
+      userId: req.user?.role === 'student' ? req.user.id : null,
+    }, db);
+    res.json(result);
+  });
+
+  r.get('/jobs/:id', async (req, res) => {
+    const jobId = parse(id, req.params.id);
+    const job = await getJob(jobId, req.user?.role === 'student' ? req.user.id : null, db);
+    const canSeeHidden = req.user?.role === 'admin';
+    if (!job || (!canSeeHidden && !['open', 'closed'].includes(job.status))) throw httpError(404, 'That job isn’t available.');
+    res.json(job);
+  });
+
+  return r;
+}
