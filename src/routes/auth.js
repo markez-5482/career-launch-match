@@ -9,6 +9,7 @@ import { newToken, hashToken } from '../security/tokens.js';
 import { createSession, destroySession, requireUser } from '../middleware/auth.js';
 import { queueEmail, renderEmail } from '../services/mailer.js';
 import { deleteResumeFile } from '../services/resumes.js';
+import { formatUsPhone, PHONE_MESSAGE } from '../lib/phone.js';
 
 const email = z.string().trim().toLowerCase().email('Enter a valid email address').max(200);
 const strictLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isTest ? 1000 : 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many attempts. Wait a few minutes and try again.' } });
@@ -35,10 +36,14 @@ export async function getMe(db, user) {
   out.unreadNotifications = unread;
   if (user.role === 'student') {
     const { rows: [p] } = await db.query(
-      `select p.zip, p.major, p.school, (select count(*)::int from student_skills where user_id = $1) as skills,
+      `select p.zip, p.major, p.school, p.grad_year, p.tour_done_at, p.checklist_hidden_at,
+              (select count(*)::int from student_skills where user_id = $1) as skills,
               (select count(*)::int from resumes where user_id = $1) as resumes
          from student_profiles p where p.user_id = $1`, [user.id]);
-    out.profile = p ? { zip: p.zip, major: p.major, school: p.school, skills: p.skills, resumes: p.resumes } : null;
+    out.profile = p ? {
+      zip: p.zip, major: p.major, school: p.school, gradYear: p.grad_year, skills: p.skills, resumes: p.resumes,
+      tourDone: !!p.tour_done_at, checklistHidden: !!p.checklist_hidden_at,
+    } : null;
     const { rows: [c] } = await db.query(
       `select (select count(*)::int from saved_jobs where user_id = $1) as saved,
               (select count(*)::int from applications where user_id = $1) as applications`, [user.id]);
@@ -71,13 +76,27 @@ export function authRoutes(db = pool) {
       password: z.string().min(1, 'Choose a password').max(200),
       companyName: z.string().trim().max(150).optional(),
       companyWebsite: z.string().trim().max(300).optional(),
+      // Students: where they live (for jobs nearby) and how employers can reach them
+      zip: z.string().trim().max(10).optional(),
+      phone: z.string().trim().max(30).optional(),
       acceptTerms: z.literal(true, { message: 'Please accept the terms to continue' }),
     }), req.body);
-    const problem = passwordProblem(body.password, { email: body.email, name: body.fullName });
-    if (problem) throw httpError(400, problem, { fields: { password: problem } });
-    if (body.role === 'employer' && (!body.companyName || body.companyName.length < 2)) {
-      throw httpError(400, 'Enter your company name', { fields: { companyName: 'Enter your company name' } });
+    // Check everything at once so the form can mark every field that needs fixing
+    const fields = {};
+    let phone = null;
+    if (body.role === 'student') {
+      phone = formatUsPhone(body.phone);
+      if (!phone) fields.phone = PHONE_MESSAGE;
+      if (!/^\d{5}$/.test(body.zip || '')) fields.zip = 'Enter your 5-digit ZIP code';
+      else {
+        const { rowCount } = await db.query('select 1 from zip_codes where zip = $1', [body.zip]);
+        if (!rowCount) fields.zip = 'We don’t recognize that ZIP code';
+      }
     }
+    if (body.role === 'employer' && (!body.companyName || body.companyName.length < 2)) fields.companyName = 'Enter your company name';
+    const problem = passwordProblem(body.password, { email: body.email, name: body.fullName });
+    if (problem) fields.password = problem;
+    if (Object.keys(fields).length) throw httpError(400, Object.values(fields)[0], { fields });
     const { rows: existing } = await db.query('select 1 from users where lower(email) = $1', [body.email]);
     if (existing.length) throw httpError(409, 'An account with that email already exists. Try signing in.', { fields: { email: 'Already registered' } });
 
@@ -88,7 +107,7 @@ export function authRoutes(db = pool) {
         [body.email, hash, body.role, body.fullName]);
       await c.query('insert into notification_prefs (user_id) values ($1)', [u.id]);
       if (body.role === 'student') {
-        await c.query('insert into student_profiles (user_id) values ($1)', [u.id]);
+        await c.query('insert into student_profiles (user_id, zip, phone) values ($1, $2, $3)', [u.id, body.zip, phone]);
       } else {
         const { rows: dup } = await c.query('select id from companies where lower(name) = lower($1)', [body.companyName]);
         if (dup.length) throw httpError(409, 'That company already has an account. Ask its owner to invite you, or contact support.', { fields: { companyName: 'Already registered' } });

@@ -59,7 +59,7 @@ function publicShell() {
     <div class="site-actions">
       ${themeButton()}
       ${u ? `<a class="btn btn-primary" href="${u.role === 'student' ? '/' : `/${u.role}`}">Go to dashboard</a>`
-    : `<a class="btn btn-ghost" href="/login">Sign in</a><a class="btn btn-primary" href="/signup">Get started</a>`}
+    : `<a class="btn btn-ghost" href="/login">Sign in</a><a class="btn btn-primary" href="/#join">Get started</a>`}
     </div>
   </div></header>
   <main id="main" tabindex="-1"></main>
@@ -106,7 +106,7 @@ function appShell(r) {
             </button>
             <div class="menu-panel" hidden>
               <div class="muted small" style="padding:8px 10px">${esc(u.email)}</div><hr>
-              ${r === 'student' ? `<a href="/profile">${icon('user')}Profile & resumes</a>` : ''}
+              ${r === 'student' ? `<a href="/profile">${icon('user')}Profile & resumes</a><a href="/?tour=1">${icon('compass')}How this site works</a>` : ''}
               <a href="/account">${icon('shield')}Account & security</a>
               <a href="/notifications/settings">${icon('bell')}Email settings</a>
               <hr><button type="button" data-logout>${icon('logout')}Sign out</button>

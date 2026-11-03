@@ -1,6 +1,7 @@
 // Entry point: loads the session, registers every page, and starts the router.
 import { refreshMe, session, role } from './state.js';
-import { route, setNotFound, setBeforeRender, startRouter, navigate } from './router.js';
+import { route, setNotFound, setBeforeRender, setAfterRender, startRouter, navigate } from './router.js';
+import { runGuideFromAddress } from './onboarding.js';
 import { installGlobalHandlers, updateCounts } from './layout.js';
 import { toastError } from './ui.js';
 import { landing, studentHome } from './views/home.js';
@@ -73,6 +74,9 @@ setBeforeRender(async (ctx) => {
   window.scrollTo(0, 0);
   return true;
 });
+
+// "Show me how" guides open on the page they belong to (/jobs?guide=save …)
+setAfterRender(runGuideFromAddress);
 
 window.addEventListener('unhandledrejection', (e) => { toastError(e.reason); });
 

@@ -7,6 +7,7 @@ import { htmlToText, firstSentences } from '../../src/lib/text.js';
 import { parseLocationText, milesBetween } from '../../src/lib/geo.js';
 import { scoreJob } from '../../src/lib/scoring.js';
 import { inferCategory } from '../../src/lib/categories.js';
+import { formatUsPhone } from '../../src/lib/phone.js';
 import { usajobs } from '../../src/connectors/usajobs.js';
 import { usajobsItem, usajobsVolunteerItem, mockFetch } from '../helpers/fixtures.js';
 import { themuse } from '../../src/connectors/themuse.js';
@@ -214,4 +215,9 @@ test('scoring leaves out factors that do not apply', () => {
   const s2 = scoreJob(job2, { skillIds: [1, 2], interests: ['Data & Analytics'], jobTypes: ['entry_level'], hasLocation: true, radiusMiles: 25 });
   assert.equal(s2.parts.find((p) => p.key === 'skills').points, 20);
   assert.equal(s2.score, Math.round((100 * (20 + 20 + 15 + 15)) / 90));
+});
+
+test('U.S. phone numbers are checked and tidied', () => {
+  for (const v of ['404-555-0142', '(404) 555-0142', '404.555.0142', '+1 404 555 0142', '14045550142']) assert.equal(formatUsPhone(v), '(404) 555-0142', v);
+  for (const v of ['', '555-0142', '011 404 555 0142', '(104) 555-0142', 'call me']) assert.equal(formatUsPhone(v), null, v);
 });

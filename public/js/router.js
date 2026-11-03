@@ -3,6 +3,7 @@ const routes = [];
 let notFound = null;
 let current = null;
 let onBeforeRender = null;
+let onAfterRender = null;
 
 export function route(pattern, handler, opts = {}) {
   const keys = [];
@@ -11,6 +12,7 @@ export function route(pattern, handler, opts = {}) {
 }
 export const setNotFound = (h) => { notFound = h; };
 export const setBeforeRender = (fn) => { onBeforeRender = fn; };
+export const setAfterRender = (fn) => { onAfterRender = fn; };
 
 export function navigate(url, { replace = false } = {}) {
   if (replace) history.replaceState({}, '', url); else history.pushState({}, '', url);
@@ -30,6 +32,7 @@ export async function render() {
     if (onBeforeRender && (await onBeforeRender(ctx)) === false) return;
     current = ctx;
     await r.handler(ctx);
+    if (current === ctx) onAfterRender?.(ctx);
     return;
   }
   current = { path, params: {}, query, opts: {} };
@@ -47,7 +50,7 @@ export function startRouter() {
     if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
     e.preventDefault();
     if (url.pathname === location.pathname && url.search === location.search) { if (url.hash) location.hash = url.hash; return; }
-    navigate(url.pathname + url.search);
+    navigate(url.pathname + url.search + url.hash);
   });
   return render();
 }

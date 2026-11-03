@@ -9,6 +9,7 @@ import { requireUser } from '../middleware/auth.js';
 import { CATEGORIES } from '../data/skills.js';
 import { getSkillCatalog } from '../services/catalog.js';
 import { detectType, extractText, saveResumeFile, readResumeFile, deleteResumeFile, extractLinks } from '../services/resumes.js';
+import { formatUsPhone, PHONE_MESSAGE } from '../lib/phone.js';
 import { safeUrl } from '../lib/text.js';
 import { notify } from '../services/notifications.js';
 import { reviewResumeText, inDemandSkills } from '../services/resumeReview.js';
@@ -80,6 +81,11 @@ export function studentRoutes(db = pool) {
       portfolioUrl: optUrl,
       timezone: z.string().trim().max(60).optional(),
     }), req.body);
+    if (b.phone) {
+      const formatted = formatUsPhone(b.phone);
+      if (!formatted) throw httpError(400, PHONE_MESSAGE, { fields: { phone: PHONE_MESSAGE } });
+      b.phone = formatted;
+    }
     if (b.zip) {
       const { rowCount } = await db.query('select 1 from zip_codes where zip = $1', [b.zip]);
       if (!rowCount) throw httpError(400, 'We don’t recognize that ZIP code.', { fields: { zip: 'Unknown ZIP code' } });
@@ -119,6 +125,19 @@ export function studentRoutes(db = pool) {
       `select id, label, original_filename, mime_type, size_bytes, is_default, created_at, extracted_skill_ids, length(coalesce(extracted_text,'')) as text_length
          from resumes where user_id = $1 order by is_default desc, created_at desc`, [req.user.id]);
     res.json(rows.map((x) => camel(x)));
+  });
+
+  // First-run help: the guided tour and the "Your first steps" checklist on the home page
+  r.post('/onboarding', async (req, res) => {
+    const b = parse(z.object({ tourDone: z.boolean().optional(), checklistHidden: z.boolean().optional() }), req.body);
+    const { rows: [p] } = await db.query(
+      `update student_profiles set
+         tour_done_at = case when $2::boolean is null then tour_done_at when $2 then coalesce(tour_done_at, now()) else null end,
+         checklist_hidden_at = case when $3::boolean is null then checklist_hidden_at when $3 then coalesce(checklist_hidden_at, now()) else null end
+       where user_id = $1 returning tour_done_at, checklist_hidden_at`,
+      [req.user.id, b.tourDone ?? null, b.checklistHidden ?? null]);
+    if (!p) throw httpError(404, 'Profile not found.');
+    res.json({ tourDone: !!p.tour_done_at, checklistHidden: !!p.checklist_hidden_at });
   });
 
   r.post('/resumes', uploadLimit, (req, res, next) => {

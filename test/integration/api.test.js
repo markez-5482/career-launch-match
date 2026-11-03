@@ -14,7 +14,7 @@ before(async () => { await resetDatabase(); app = await startApp(mockFetch()); }
 after(async () => { await app.close(); await pool.end(); });
 
 const signupStudent = async (c, email = 'maya@school.edu') => {
-  const r = await c.post('/api/auth/signup', { role: 'student', fullName: 'Maya Torres', email, password: 'blue-river-forest-77', acceptTerms: true });
+  const r = await c.post('/api/auth/signup', { role: 'student', fullName: 'Maya Torres', email, phone: '404-555-0142', zip: '30303', password: 'blue-river-forest-77', acceptTerms: true });
   assert.equal(r.status, 201, JSON.stringify(r.data));
 };
 
@@ -30,12 +30,29 @@ test('security basics: CSRF header, auth, roles, bad input', async () => {
   await c.login('student@clm.test');
   assert.equal((await c.get('/api/admin/overview')).status, 403);
   assert.equal((await c.get('/api/employer/me')).status, 403);
-  const weak = await client(app.base).post('/api/auth/signup', { role: 'student', fullName: 'Al', email: 'al@x.edu', password: 'short', acceptTerms: true });
+  const weak = await client(app.base).post('/api/auth/signup', { role: 'student', fullName: 'Al', email: 'al@x.edu', phone: '(404) 555-0100', zip: '30303', password: 'short', acceptTerms: true });
   assert.equal(weak.status, 400);
   assert.match(weak.data.error, /10 characters/);
   const html = await fetch(`${app.base}/jobs/5`);
   assert.equal(html.headers.get('content-type').includes('text/html'), true);
   assert.match(html.headers.get('content-security-policy'), /default-src 'self'/);
+});
+
+test('student sign-up asks for phone and ZIP code; employers don’t need them', async () => {
+  const base = { role: 'student', fullName: 'Jordan Lee', email: 'jordan@school.edu', password: 'green-maple-trail-42', acceptTerms: true };
+  const missing = await client(app.base).post('/api/auth/signup', base);
+  assert.equal(missing.status, 400);
+  assert.ok(missing.data.fields.phone && missing.data.fields.zip, JSON.stringify(missing.data));
+  const unknownZip = await client(app.base).post('/api/auth/signup', { ...base, phone: '(919) 555-0101', zip: '00000' });
+  assert.match(unknownZip.data.fields.zip, /recognize/);
+  const shortPhone = await client(app.base).post('/api/auth/signup', { ...base, phone: '555-0101', zip: '27601' });
+  assert.match(shortPhone.data.fields.phone, /10-digit/);
+  const ok = await client(app.base).post('/api/auth/signup', { ...base, phone: '+1 919.555.0101', zip: '27601' });
+  assert.equal(ok.status, 201, JSON.stringify(ok.data));
+  const row = (await pool.query("select p.zip, p.phone from student_profiles p join users u on u.id = p.user_id where u.email = 'jordan@school.edu'")).rows[0];
+  assert.deepEqual(row, { zip: '27601', phone: '(919) 555-0101' });
+  const emp = await client(app.base).post('/api/auth/signup', { role: 'employer', fullName: 'Pat Kim', email: 'pat@acme-tools.example', password: 'silver-harbor-lamp-18', companyName: 'Acme Tools Co', acceptTerms: true });
+  assert.equal(emp.status, 201, JSON.stringify(emp.data));
 });
 
 test('student: sign up, build profile, search nearby jobs with scores', async () => {
@@ -46,6 +63,22 @@ test('student: sign up, build profile, search nearby jobs with scores', async ()
   assert.equal(me.data.user.emailVerified, false);
   const outbox = await pool.query("select subject from email_outbox where to_email = 'maya@school.edu'");
   assert.match(outbox.rows[0].subject, /Confirm/);
+
+  // Sign-up saved the ZIP code (jobs near you right away) and a tidy phone number
+  const start = (await c.get('/api/me/profile')).data;
+  assert.equal(start.zip, '30303');
+  assert.equal(start.zipLabel, 'Atlanta, GA');
+  assert.equal(start.phone, '(404) 555-0142');
+  // First-run help: the tour starts once, and the checklist can be hidden and brought back
+  assert.deepEqual([me.data.profile.tourDone, me.data.profile.checklistHidden], [false, false]);
+  assert.deepEqual((await c.post('/api/me/onboarding', { tourDone: true })).data, { tourDone: true, checklistHidden: false });
+  assert.deepEqual((await c.post('/api/me/onboarding', { checklistHidden: true })).data, { tourDone: true, checklistHidden: true });
+  assert.deepEqual((await c.post('/api/me/onboarding', { checklistHidden: false })).data, { tourDone: true, checklistHidden: false });
+  assert.equal((await c.get('/api/auth/me')).data.profile.tourDone, true);
+  assert.equal((await client(app.base).post('/api/me/onboarding', { tourDone: true })).status, 401, 'needs a signed-in student');
+  const badPhone = await c.put('/api/me/profile', { fullName: 'Maya Torres', phone: '12345' });
+  assert.equal(badPhone.status, 400);
+  assert.match(badPhone.data.fields.phone, /10-digit/);
 
   const badZip = await c.put('/api/me/profile', { fullName: 'Maya Torres', zip: '00000' });
   assert.equal(badZip.status, 400);

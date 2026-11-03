@@ -2,7 +2,7 @@
 
 Internships and early-career jobs for students, with a real PostgreSQL database behind it.
 
-- **Students**: build a profile, upload resumes (skills are read out automatically), get a resume check, search jobs by ZIP code + distance with explained match scores, quick-apply or get apply help, and track every application with follow-up and deadline reminders (in-app + email).
+- **Students**: the first page asks for their resume, ZIP code, name, phone, email and a password (signing in is at the bottom of the same card). Skills are read from the resume right away. After sign-up, a one-minute guided tour and a "Your first steps" checklist show exactly what to click, and each step has a "show me how" guide on the right page. Students also build a profile, keep several resumes, get a resume check, search jobs by ZIP code + distance with explained match scores, quick-apply or get apply help, and track every application with follow-up and deadline reminders (in-app + email).
 - **Employers**: sign up (reviewed by an admin), post internships / entry-level jobs, or connect their job feed (Greenhouse, Lever, or any JSON jobs API), and review applicants.
 - **Admins**: plug in outside APIs (USAJOBS is ready for your key; The Muse works with no key), test them, run imports, approve companies and feeds, moderate jobs, and read every email the site sends.
 - **Only student-eligible jobs are listed.** Every job from every source passes a filter that blocks senior titles, 3+ years of experience, high federal GS grades and required clearances. Each job shows students *why* it qualifies.
@@ -16,7 +16,7 @@ Open your **Ubuntu** terminal and run these, one line at a time. If the zip is s
 ```bash
 sudo apt update && sudo apt install -y unzip
 cd ~
-unzip -o /mnt/c/Users/YOUR-WINDOWS-NAME/Downloads/career-launch-match-v9.zip
+unzip -o /mnt/c/Users/YOUR-WINDOWS-NAME/Downloads/career-launch-match-v11.zip
 cd ~/career-launch-match
 bash install.sh
 ```
@@ -33,6 +33,40 @@ bash install.sh
 It asks for your Ubuntu password once (for `sudo`). If your computer has a broken extra download source (for example, a mistyped PostgreSQL source that makes `apt update` show “does not have a Release file”), it offers to turn it off for you. A backup is kept in `/etc/apt/sources.list.d.clm-disabled`.
 
 **Can’t find the zip?** Run `ls /mnt/c/Users/YOUR-WINDOWS-NAME/Downloads | grep -i career`, or search everywhere with `find /mnt/c/Users/YOUR-WINDOWS-NAME -iname "career-launch-match*.zip" 2>/dev/null`.
+
+## 1b. Set it up on a Mac (MacBook Air or any Mac)
+
+`install.sh` is for Ubuntu. On a Mac, use Homebrew instead. In **Terminal** (press Cmd+Space and type Terminal):
+
+```bash
+# 1. Homebrew (it asks for your Mac password; typing shows nothing). When it finishes, run the 2 "Next steps" lines it prints.
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+# 2. Node.js 22, PostgreSQL and the GitHub tool
+brew install node@22 postgresql@18 gh
+echo "export PATH=\"$(brew --prefix)/opt/node@22/bin:$(brew --prefix)/opt/postgresql@18/bin:\$PATH\"" >> ~/.zprofile
+source ~/.zprofile
+brew services start postgresql@18     # also starts automatically whenever the Mac starts
+
+# 3. Your code
+gh auth login --web --git-protocol https
+gh repo clone markez-5482/career-launch-match ~/career-launch-match
+cd ~/career-launch-match
+npm install
+
+# 4. Settings and database (ignore the Linux "sudo -u postgres" lines that setup prints)
+npm run setup
+PW=$(grep ^DATABASE_URL .env | sed -E 's#.*clm:([^@]+)@.*#\1#')
+psql postgres -c "CREATE USER clm WITH PASSWORD '$PW';"
+psql postgres -c "CREATE DATABASE career_launch_match OWNER clm;"
+psql postgres -c "CREATE DATABASE career_launch_match_test OWNER clm;"
+npm run migrate
+npm run seed -- --demo
+
+# 5. Start it, then open http://localhost:3000
+npm run dev
+```
+Next time, run `cd ~/career-launch-match && npm run dev`. To get updates from GitHub, run `git pull && npm install`.
 
 ## 2. Start the website
 
@@ -53,19 +87,19 @@ Open **http://localhost:3000** in any browser, including your Windows browser. P
 
 ### Updating to a new version
 Your data is kept: accounts, jobs and saved API keys live in PostgreSQL, not in the folder.
-1. Download the new zip from the chat to your Windows computer (for example `career-launch-match-v9.zip`).
-2. In Ubuntu, copy it over from your Windows user folder (this finds your Windows user name and checks Downloads, Desktop and OneDrive). Change `v8` to the new version number:
+1. Download the new zip from the chat to your Windows computer (for example `career-launch-match-v11.zip`).
+2. In Ubuntu, copy it over from your Windows user folder (this finds your Windows user name and checks Downloads, Desktop and OneDrive). Change `v11` to the new version number:
 ```bash
 WIN="$(wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')")"
-Z="$(find "$WIN" -maxdepth 3 -iname 'career-launch-match-v8*.zip' 2>/dev/null | head -1)"
+Z="$(find "$WIN" -maxdepth 3 -iname 'career-launch-match-v11*.zip' 2>/dev/null | head -1)"
 echo "Found: $Z"
-cp "$Z" ~/career-launch-match-v9.zip
+cp "$Z" ~/career-launch-match-v11.zip
 ```
    (Or drag it in: run `cd ~ && explorer.exe .` and drag the zip into the window that opens.)
 3. Unzip it and check the version:
 ```bash
 cd ~
-unzip -o career-launch-match-v9.zip
+unzip -o career-launch-match-v11.zip
 cd ~/career-launch-match
 grep '"version"' package.json
 ```
