@@ -24,9 +24,9 @@ export const lever = {
     { key: 'region', label: 'Region', type: 'select', options: [['us', 'United States'], ['eu', 'Europe']] },
   ],
 
-  async fetchJobs({ config, fetchImpl }) {
+  async fetchJobs({ config, fetchImpl, preview = false }) {
     const host = config.region === 'eu' ? 'https://api.eu.lever.co' : 'https://api.lever.co';
-    const data = await safeFetchJson(`${host}/v0/postings/${encodeURIComponent(config.site)}?mode=json`, { fetchImpl });
+    const data = await safeFetchJson(`${host}/v0/postings/${encodeURIComponent(config.site)}?mode=json`, { fetchImpl, retries: preview ? 0 : 2 });
     return (Array.isArray(data) ? data : []).map((p) => ({ ...p, __company: config.companyName || config.site, __site: config.site }));
   },
 

@@ -13,7 +13,13 @@ let lastCleanup = 0;
 export async function tick(db = pool, { fetchImpl } = {}) {
   if (running) return null;
   running = true;
-  const client = await db.connect();
+  let client;
+  try {
+    client = await db.connect();
+  } catch (err) {
+    running = false; // the database was briefly unreachable: try again on the next tick instead of stopping for good
+    throw err;
+  }
   const summary = { imports: 0, closed: 0, reminders: 0, emails: null };
   try {
     const { rows: [{ locked }] } = await client.query("select pg_try_advisory_lock(hashtext('clm-scheduler')) as locked");
@@ -24,6 +30,7 @@ export async function tick(db = pool, { fetchImpl } = {}) {
           order by next_run_at nulls first limit 3`);
       for (const { id } of due) {
         try { await runConnection(id, { trigger: 'schedule', fetchImpl, db }); summary.imports++; } catch (err) {
+          if (err.status === 409) continue; // someone clicked Run now; that run will set the next time
           console.error(`[scheduler] import ${id} failed:`, err.message);
           await db.query('update api_connections set next_run_at = now() + interval \'30 minutes\', last_error = $2 where id = $1', [id, err.message]);
         }

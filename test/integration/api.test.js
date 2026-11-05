@@ -38,6 +38,22 @@ test('security basics: CSRF header, auth, roles, bad input', async () => {
   assert.match(html.headers.get('content-security-policy'), /default-src 'self'/);
 });
 
+test('website ↔ server: broken links, big requests and missing fields get clear answers', async () => {
+  const c = client(app.base);
+  const loose = await c.get('/api/jobs?radius=abc&page=-5&pageSize=9999&type=bogus');
+  assert.equal(loose.status, 200, 'a broken shared link still searches');
+  const bad = await c.get('/api/jobs/abc');
+  assert.deepEqual([bad.status, bad.data.error], [404, 'That job isn’t available.']);
+  assert.equal((await c.get('/api/jobs/99999999999999999999')).status, 404);
+  const big = await c.post('/api/auth/login', { email: 'x@y.org', password: 'p'.repeat(1_200_000) });
+  assert.equal(big.status, 413);
+  assert.match(big.data.error, /too large/);
+  const empty = await c.post('/api/auth/login', {});
+  assert.equal(empty.data.fields.email, 'This is required.');
+  const missingFile = await fetch(`${app.base}/js/nope.js`);
+  assert.deepEqual([missingFile.status, await missingFile.text()], [404, 'Not found']);
+});
+
 test('student sign-up asks for phone and ZIP code; employers don’t need them', async () => {
   const base = { role: 'student', fullName: 'Jordan Lee', email: 'jordan@school.edu', password: 'green-maple-trail-42', acceptTerms: true };
   const missing = await client(app.base).post('/api/auth/signup', base);
@@ -375,6 +391,15 @@ test('admin: Greenhouse and custom JSON connections with mapping and auth header
   const run = (await c.post(`/api/admin/connections/${created.data.id}/run`)).data;
   assert.equal(run.inserted, 1);
   // Editing without retyping the secret keeps it
+  // A failed import tries again in 30 minutes, not a whole day later
+  const broken = await c.post('/api/admin/connections', { name: 'Typo board', provider: 'greenhouse', config: { boardToken: 'not-a-board' }, scheduleMinutes: 1440 });
+  const failedRun = (await c.post(`/api/admin/connections/${broken.data.id}/run`)).data;
+  assert.equal(failedRun.status, 'failed');
+  assert.match(failedRun.error, /404/);
+  const { rows: [nr] } = await pool.query('select extract(epoch from next_run_at - now())::int as secs from api_connections where id = $1', [broken.data.id]);
+  assert.ok(nr.secs > 25 * 60 && nr.secs <= 30 * 60, `next try in ${nr.secs}s`);
+  await c.del(`/api/admin/connections/${broken.data.id}`);
+
   const edited = await c.put(`/api/admin/connections/${created.data.id}`, { name: 'Brightside API v2', config: customCfg, scheduleMinutes: 360 });
   assert.equal(edited.data.secretSaved, true);
   assert.equal((await c.post(`/api/admin/connections/${created.data.id}/run`)).data.status, 'success');

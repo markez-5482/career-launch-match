@@ -132,8 +132,10 @@ export async function runConnection(connectionId, { trigger = 'manual', fetchImp
               skipped = $7, closed = $8, errors = $9, error_message = $10, skip_samples = $11 where id = $1`,
       [runId, runStatus, stats.fetched, stats.eligible, stats.inserted, stats.updated, stats.skipped, stats.closed, stats.errors, errorMessage, JSON.stringify(skips)]);
     await db.query(
+      // A failed run (job site down, timed out) tries again in 30 minutes instead of waiting a whole cycle
       `update api_connections set last_run_at = now(), last_run_status = $2, last_error = $3,
-              next_run_at = now() + make_interval(mins => schedule_minutes), updated_at = now() where id = $1`,
+              next_run_at = now() + make_interval(mins => case when $2 = 'failed' then least(schedule_minutes, 30) else schedule_minutes end),
+              updated_at = now() where id = $1`,
       [connectionId, runStatus, errorMessage]);
     return { runId, status: runStatus, error: errorMessage, ...stats, skipReasons: summarizeReasons(skips) };
   } finally {

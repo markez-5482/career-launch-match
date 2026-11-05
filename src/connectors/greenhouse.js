@@ -21,12 +21,12 @@ export const greenhouse = {
     { key: 'companyName', label: 'Company name (optional)', placeholder: 'Uses the board’s name if blank' },
   ],
 
-  async fetchJobs({ config, fetchImpl }) {
+  async fetchJobs({ config, fetchImpl, preview = false }) {
     const token = encodeURIComponent(config.boardToken);
-    const data = await safeFetchJson(`https://boards-api.greenhouse.io/v1/boards/${token}/jobs?content=true`, { fetchImpl });
+    const data = await safeFetchJson(`https://boards-api.greenhouse.io/v1/boards/${token}/jobs?content=true`, { fetchImpl, retries: preview ? 0 : 2 });
     let boardName = config.companyName;
     if (!boardName) {
-      try { boardName = (await safeFetchJson(`https://boards-api.greenhouse.io/v1/boards/${token}`, { fetchImpl }))?.name; } catch { /* optional */ }
+      try { boardName = (await safeFetchJson(`https://boards-api.greenhouse.io/v1/boards/${token}`, { fetchImpl, retries: preview ? 0 : 2 }))?.name; } catch { /* optional */ }
     }
     return (data?.jobs || []).map((j) => ({ ...j, __company: boardName || config.boardToken, __token: config.boardToken }));
   },

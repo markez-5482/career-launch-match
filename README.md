@@ -16,7 +16,7 @@ Open your **Ubuntu** terminal and run these, one line at a time. If the zip is s
 ```bash
 sudo apt update && sudo apt install -y unzip
 cd ~
-unzip -o /mnt/c/Users/YOUR-WINDOWS-NAME/Downloads/career-launch-match-v11.zip
+unzip -o /mnt/c/Users/YOUR-WINDOWS-NAME/Downloads/career-launch-match-v12.zip
 cd ~/career-launch-match
 bash install.sh
 ```
@@ -87,19 +87,19 @@ Open **http://localhost:3000** in any browser, including your Windows browser. P
 
 ### Updating to a new version
 Your data is kept: accounts, jobs and saved API keys live in PostgreSQL, not in the folder.
-1. Download the new zip from the chat to your Windows computer (for example `career-launch-match-v11.zip`).
-2. In Ubuntu, copy it over from your Windows user folder (this finds your Windows user name and checks Downloads, Desktop and OneDrive). Change `v11` to the new version number:
+1. Download the new zip from the chat to your Windows computer (for example `career-launch-match-v12.zip`).
+2. In Ubuntu, copy it over from your Windows user folder (this finds your Windows user name and checks Downloads, Desktop and OneDrive). Change `v12` to the new version number:
 ```bash
 WIN="$(wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')")"
-Z="$(find "$WIN" -maxdepth 3 -iname 'career-launch-match-v11*.zip' 2>/dev/null | head -1)"
+Z="$(find "$WIN" -maxdepth 3 -iname 'career-launch-match-v12*.zip' 2>/dev/null | head -1)"
 echo "Found: $Z"
-cp "$Z" ~/career-launch-match-v11.zip
+cp "$Z" ~/career-launch-match-v12.zip
 ```
    (Or drag it in: run `cd ~ && explorer.exe .` and drag the zip into the window that opens.)
 3. Unzip it and check the version:
 ```bash
 cd ~
-unzip -o career-launch-match-v11.zip
+unzip -o career-launch-match-v12.zip
 cd ~/career-launch-match
 grep '"version"' package.json
 ```
@@ -273,6 +273,9 @@ src/
   security/                  passwords (scrypt), secrets (AES-GCM), safeFetch (blocks private URLs), tokens
   data/skills.js             skills dictionary + career fields (edit, then `npm run seed`)
 public/                      the website (HTML, CSS, JavaScript modules; no build step)
+  css/app.css                all styles; colors, fonts and corner sizes are the tokens at the top
+  js/reveal.js               scroll reveals, the loading signal, the theme switch animation
+  fonts/                     Archivo (self-hosted, SIL Open Font License in OFL.txt)
 test/                        unit + integration tests
 docs/ARCHITECTURE.md         database design and how data flows
 ```
@@ -282,3 +285,21 @@ docs/ARCHITECTURE.md         database design and how data flows
 2. Register it in `src/connectors/index.js`.
 3. Add the provider name to the `provider` check constraints in a new migration file (for example `db/migrations/003_add_muse.sql`).
 4. It then appears automatically in the “Add an API” form, with Test, Run and history.
+
+## 8. Look and feel
+
+Version 2.9 ("Signal night") gives the site its own look instead of the usual blue job-board style.
+
+- **Colors.** The default is a near-black plum night theme. Light mode is one click away (the sun/moon button) and is remembered. Aqua-mint (`#6EF0C8`) is for actions, lilac (`#C9B6FF`) is for labels and highlights, and coral (`#FF5E57`) is only for urgent things like "closes soon". All colors are tokens at the top of `public/css/app.css`. Change them there and the whole site follows.
+- **Type.** There is one font, Archivo, self-hosted from `public/fonts/`. Headlines use its wide ("expanded") cut at weight 800. Body text uses the normal width. No outside font service is called.
+- **Shapes.** Corners are sharp (6px, and 3px for labels) instead of rounded pills. Shadows are soft and flat.
+- **Motion.**
+  - The first page opens with the headline wiping in and the highlighted words filling in.
+  - Signal rings and abstract shapes drift behind the hero.
+  - Floating cards show live numbers from the database.
+  - Sections wipe or rise in as you scroll, and the big numbers count up.
+  - The "How it works" cards stack like a deck as you scroll.
+  - Pages rise in, and a thin signal runs along the top while a page loads.
+  - Switching themes opens the new theme as a circle from the button.
+  - Anyone whose device asks for less motion gets the same page with no animation.
+

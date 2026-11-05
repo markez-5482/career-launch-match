@@ -45,10 +45,10 @@ export const customJson = {
     { key: 'mapping', label: 'Field mapping', type: 'mapping' },
   ],
 
-  async fetchJobs({ config, secret, fetchImpl }) {
+  async fetchJobs({ config, secret, fetchImpl, preview = false }) {
     const headers = {};
     if (config.authHeaderName && secret?.authHeaderValue) headers[config.authHeaderName] = secret.authHeaderValue;
-    const data = await safeFetchJson(config.url, { headers, fetchImpl });
+    const data = await safeFetchJson(config.url, { headers, fetchImpl, retries: preview ? 0 : 2 });
     const list = config.itemsPath ? getPath(data, config.itemsPath) : data;
     if (!Array.isArray(list)) {
       const keys = data && typeof data === 'object' ? Object.keys(data).slice(0, 8).join(', ') : typeof data;

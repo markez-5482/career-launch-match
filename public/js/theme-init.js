@@ -1,6 +1,6 @@
-// Applies the saved light/dark choice before the page paints (prevents a flash).
+// Applies the light/dark choice before the page paints (prevents a flash).
+// Career Launch Match is dark-first: night mode unless the person picked light.
 try {
   var t = localStorage.getItem('clm.theme');
-  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
-} catch (e) { /* storage blocked */ }
-
+  document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+} catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }

@@ -32,7 +32,7 @@ export function checklistHtml(me) {
   return `<section class="card onboard" id="firstSteps" aria-labelledby="h-first">
     <div class="onboard-head">
       <div><p class="eyebrow">Start here</p><h2 id="h-first">${allDone ? 'You’re all set!' : 'Your first steps'}</h2>
-        <p class="muted small">${allDone ? 'You finished every step. Keep applying, and we’ll remind you when to follow up.' : 'Do these in order. Click the blue button and we’ll show you exactly what to do.'}</p></div>
+        <p class="muted small">${allDone ? 'You finished every step. Keep applying, and we’ll remind you when to follow up.' : 'Do these in order. Click the green button and we’ll show you exactly what to do.'}</p></div>
       <div class="onboard-tools"><button type="button" class="btn btn-ghost btn-sm" data-onboard="tour">${icon('compass')}Take the tour</button><button type="button" class="btn btn-ghost btn-sm" data-onboard="hide">Hide</button></div>
     </div>
     <div class="onboard-progress"><div class="onboard-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}" aria-label="Steps done"><span style="width:${pct}%"></span></div><strong class="small">${done} of ${steps.length} done</strong></div>
@@ -89,7 +89,7 @@ export function startWelcomeTour() {
     // Finish on the exact step to do next, so nobody has to figure out where to start
     { target: '#firstSteps .onboard-step.is-next', wait: 800, title: 'You’re ready!',
       text: document.querySelector('#firstSteps .onboard-step.is-next')
-        ? 'Start with this highlighted step. Click its blue button and we’ll show you exactly what to click.'
+        ? 'Start with this highlighted step. Click its green button and we’ll show you exactly what to click.'
         : 'Explore your matches, and we’ll remind you when it’s time to follow up.' },
   ], {
     name: 'Welcome tour', doneLabel: 'Got it', skipLabel: 'Skip tour',

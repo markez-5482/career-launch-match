@@ -1,4 +1,5 @@
 // Client-side routing with real URLs (/jobs/12, /profile...). The server sends index.html for every page.
+import { routingStart, routingEnd } from './reveal.js';
 const routes = [];
 let notFound = null;
 let current = null;
@@ -22,6 +23,11 @@ export function navigate(url, { replace = false } = {}) {
 export function currentPath() { return location.pathname; }
 
 export async function render() {
+  routingStart();
+  try { await renderRoute(); } finally { routingEnd(); }
+}
+
+async function renderRoute() {
   const path = location.pathname;
   const query = new URLSearchParams(location.search);
   for (const r of routes) {

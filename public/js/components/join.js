@@ -117,10 +117,14 @@ function bindSignup(host, { next }) {
   // ZIP: show the city as soon as 5 digits are typed. Phone: tidy it when they leave the box.
   const zipInput = form.querySelector('[name=zip]');
   const zipHint = form.querySelector('#signupZipHint');
+  let zipSeq = 0;
   const lookupZip = async () => {
     const z = zipInput.value.trim();
+    const seq = ++zipSeq;
     if (!/^\d{5}$/.test(z)) { zipHint.textContent = 'We show jobs near you.'; return; }
-    try { const r = await api.get(`/zip/${z}`); zipHint.textContent = `${r.city}, ${r.state}`; } catch { zipHint.textContent = 'We don’t recognize that ZIP code.'; }
+    let text;
+    try { const r = await api.get(`/zip/${z}`); text = `${r.city}, ${r.state}`; } catch (err) { text = err.status === 404 ? 'We don’t recognize that ZIP code.' : 'We’ll check this ZIP code when you sign up.'; }
+    if (seq === zipSeq) zipHint.textContent = text; // ignore answers for ZIP codes typed earlier
   };
   zipInput.addEventListener('input', () => { zipInput.value = zipInput.value.replace(/\D/g, '').slice(0, 5); if (zipInput.value.length === 5) lookupZip(); });
   if (zipInput.value) lookupZip();

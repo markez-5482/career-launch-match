@@ -54,7 +54,9 @@ export async function jobSearch(ctx) {
   const cache = new Map();
   let lastResult = null;
 
+  let searchSeq = 0; // only the newest search may draw its results
   const syncUrl = () => {
+    if (!page.isConnected) return; // you've moved to another page; leave its address alone
     const url = `/jobs${qs({ q: state.q, zip: state.zip, radius: state.radius, type: state.type, workplace: state.workplace === 'any' ? '' : state.workplace, category: state.category, sort: state.sort, page: state.page > 1 ? state.page : '', job: state.selected || '' })}`;
     history.replaceState({}, '', url);
   };
@@ -66,21 +68,25 @@ export async function jobSearch(ctx) {
     if (!wide()) return;
     detail.innerHTML = '<div class="skeleton" style="height:420px;margin:16px"></div>';
     try {
-      const job = await api.get(`/jobs/${id}`);
+      const job = cache.get(id) || await api.get(`/jobs/${id}`);
       cache.set(id, job);
-      if (state.selected !== id) return;
+      if (state.selected !== id || !page.isConnected) return;
       detail.innerHTML = jobDetailHtml(job);
       detail.scrollTop = 0;
       if (focus) detail.querySelector('h2')?.focus({ preventScroll: true });
-    } catch (err) { detail.innerHTML = `<div style="padding:24px">${emptyState({ title: 'Couldn’t load this job', text: esc(err.message) })}</div>`; }
+    } catch (err) { if (state.selected === id) detail.innerHTML = `<div style="padding:24px">${emptyState({ title: 'Couldn’t load this job', text: esc(err.message) })}</div>`; }
   }
 
   async function load() {
+    const seq = ++searchSeq;
     const countEl = page.querySelector('#resultCount');
     countEl.textContent = 'Searching…';
+    list.setAttribute('aria-busy', 'true');
     list.innerHTML = Array.from({ length: 4 }, () => '<div class="skeleton" style="height:150px"></div>').join('');
     try {
       const r = await api.get(`/jobs${qs({ q: state.q, zip: state.zip, radius: state.radius, type: state.type, workplace: state.workplace, category: state.category, sort: state.sort, page: state.page })}`);
+      if (seq !== searchSeq || !page.isConnected) return; // a newer search started, or you left the page
+      list.removeAttribute('aria-busy');
       lastResult = r;
       countEl.innerHTML = `${esc(resultsSummary(r))}${role() === 'student' && !r.origin ? ' · <a href="/profile">Add your ZIP code</a> to see distance' : ''}`;
       if (!r.jobs.length) {
@@ -102,7 +108,9 @@ export async function jobSearch(ctx) {
       const keep = r.jobs.find((j) => j.id === state.selected);
       if (wide()) showDetail(keep ? keep.id : r.jobs[0].id);
     } catch (err) {
-      list.innerHTML = emptyState({ title: 'Search didn’t work', text: esc(err.message) });
+      if (seq !== searchSeq || !page.isConnected) return;
+      list.removeAttribute('aria-busy');
+      list.innerHTML = emptyState({ title: 'Search didn’t work', text: esc(err.message), actions: '<button type="button" class="btn btn-primary" data-retry>Try again</button>' });
       countEl.textContent = '';
     }
   }
@@ -125,7 +133,8 @@ export async function jobSearch(ctx) {
   page.addEventListener('click', (e) => {
     const pg = e.target.closest('[data-page]');
     if (pg) { state.page = Number(pg.dataset.page); syncUrl(); load(); window.scrollTo({ top: 0 }); return; }
-    if (e.target.closest('[data-widen]')) { form.querySelector('[name=radius]').value = '250'; readForm(); load(); return; }
+    if (e.target.closest('[data-widen]')) { form.querySelector('[name=radius]').value = '250'; readForm(); syncUrl(); load(); return; }
+    if (e.target.closest('[data-retry]')) { load(); return; }
     const title = e.target.closest('[data-open-job]');
     const card = e.target.closest('.job-card');
     if (card && !e.target.closest('button') && (title || !e.target.closest('a'))) {

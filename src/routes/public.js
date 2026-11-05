@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { pool } from '../db.js';
-import { parse, httpError, id } from '../http.js';
+import { parse, httpError, idOr404 } from '../http.js';
 import { CATEGORIES } from '../data/skills.js';
 import { getSkillCatalog } from '../services/catalog.js';
 import { searchJobs, getJob } from '../services/jobSearch.js';
@@ -28,10 +28,11 @@ export function publicRoutes(db = pool) {
               count(*) filter (where job_type = 'internship')::int as internships,
               count(*) filter (where job_type = 'entry_level')::int as entry_level,
               count(*) filter (where workplace = 'remote')::int as remote,
-              count(distinct company_name)::int as employers
+              count(distinct company_name)::int as employers,
+              count(*) filter (where coalesce(posted_at, first_seen_at) > now() - interval '7 days')::int as new_week
          from jobs where status = 'open'`);
     res.set('Cache-Control', 'public, max-age=60');
-    res.json({ openJobs: s.open_jobs, internships: s.internships, entryLevel: s.entry_level, remote: s.remote, employers: s.employers });
+    res.json({ openJobs: s.open_jobs, internships: s.internships, entryLevel: s.entry_level, remote: s.remote, employers: s.employers, newThisWeek: s.new_week });
   });
 
   r.get('/zip/:zip', async (req, res) => {
@@ -43,15 +44,16 @@ export function publicRoutes(db = pool) {
 
   r.get('/jobs', async (req, res) => {
     const q = parse(z.object({
-      q: z.string().trim().max(120).optional().default(''),
+      // Filters come from the address bar and shared links, so anything unreadable falls back to the default
+      q: z.string().trim().max(120).optional().default('').catch(''),
       zip: zip.optional().or(z.literal('')),
-      radius: z.coerce.number().int().refine((v) => [10, 25, 50, 100, 250].includes(v), 'Choose 10, 25, 50, 100 or 250 miles').optional(),
-      type: z.enum(['', 'internship', 'entry_level']).optional().default(''),
-      workplace: z.enum(['any', 'remote', 'onsite']).optional().default('any'),
-      category: z.string().trim().max(60).optional().default(''),
-      sort: z.enum(['', 'match', 'newest', 'closing', 'distance']).optional().default(''),
-      page: z.coerce.number().int().min(1).max(500).optional().default(1),
-      pageSize: z.coerce.number().int().min(1).max(50).optional().default(20),
+      radius: z.coerce.number().int().refine((v) => [10, 25, 50, 100, 250].includes(v)).optional().catch(undefined),
+      type: z.enum(['', 'internship', 'entry_level']).optional().default('').catch(''),
+      workplace: z.enum(['any', 'remote', 'onsite']).optional().default('any').catch('any'),
+      category: z.string().trim().max(60).optional().default('').catch(''),
+      sort: z.enum(['', 'match', 'newest', 'closing', 'distance']).optional().default('').catch(''),
+      page: z.coerce.number().int().min(1).max(500).optional().default(1).catch(1),
+      pageSize: z.coerce.number().int().min(1).max(50).optional().default(20).catch(20),
     }), req.query);
     const result = await searchJobs({
       q: q.q, zip: q.zip || null, radius: q.radius, types: q.type ? [q.type] : [], workplace: q.workplace,
@@ -62,7 +64,7 @@ export function publicRoutes(db = pool) {
   });
 
   r.get('/jobs/:id', async (req, res) => {
-    const jobId = parse(id, req.params.id);
+    const jobId = idOr404(req.params.id, 'That job isn’t available.');
     const job = await getJob(jobId, req.user?.role === 'student' ? req.user.id : null, db);
     const canSeeHidden = req.user?.role === 'admin';
     if (!job || (!canSeeHidden && !['open', 'closed'].includes(job.status))) throw httpError(404, 'That job isn’t available.');

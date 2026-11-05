@@ -226,6 +226,8 @@ export async function quickApply(job) {
   });
 }
 
+const savingNow = new Set();
+
 /** Wire save/apply/track buttons inside `root`. onChange(jobId) lets the page refresh. */
 export function bindJobActions(root, { getJob, onChange }) {
   root.addEventListener('click', async (e) => {
@@ -237,7 +239,10 @@ export function bindJobActions(root, { getJob, onChange }) {
       if (save) {
         e.stopPropagation();
         const id = Number(save.dataset.save);
-        const now = await toggleSave(id, save.getAttribute('aria-pressed') === 'true');
+        if (savingNow.has(id)) return; // a fast double-click would save and unsave in the same moment
+        savingNow.add(id);
+        let now;
+        try { now = await toggleSave(id, save.getAttribute('aria-pressed') === 'true'); } finally { savingNow.delete(id); }
         root.querySelectorAll(`[data-save="${id}"]`).forEach((b) => {
           b.setAttribute('aria-pressed', String(now));
           b.classList.toggle('is-on', now);

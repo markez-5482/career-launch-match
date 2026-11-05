@@ -55,7 +55,7 @@ export const themuse = {
         if (secret?.apiKey) params.set('api_key', secret.apiKey);
         let data;
         try {
-          data = await safeFetchJson(`${BASE}?${params}`, { fetchImpl });
+          data = await safeFetchJson(`${BASE}?${params}`, { fetchImpl, retries: preview ? 0 : 2 });
         } catch (err) {
           // Pages start at 0; if the API ever starts counting at 1, try again from page 1
           if (page === 0 && err.status >= 400 && err.status < 500 && err.status !== 401 && err.status !== 403 && err.status !== 429) { page = 1; first = 1; lastPage = Math.min(lastPage + 1, MAX_PAGE); continue; }

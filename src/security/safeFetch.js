@@ -64,11 +64,19 @@ export function assertAllowedUrl(raw) {
   return u;
 }
 
-/**
- * Fetch JSON from an outside URL with safety limits.
- * @returns parsed JSON
- */
-export async function safeFetchJson(rawUrl, { headers = {}, maxBytes = 15 * 1024 * 1024, timeoutMs = 30_000, fetchImpl } = {}) {
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const RETRY_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+function statusMessage(status, statusText) {
+  if (status === 401 || status === 403) return `The job site refused the request (${status}). Check the API key and any required email.`;
+  if (status === 404) return 'The job site answered 404 (not found). Check the address or board name.';
+  if (status === 429) return 'The job site says there were too many requests. It will try again later; a lower page count also helps.';
+  if (status >= 500) return `The job site is having trouble right now (${status}). It will try again soon.`;
+  return `The job site answered ${status} ${statusText || ''}`.trim() + '.';
+}
+
+/** One request with a time limit, size limit and safe redirects. */
+async function fetchOnce(rawUrl, { headers, maxBytes, timeoutMs, fetchImpl }) {
   let url = assertAllowedUrl(rawUrl);
   const doFetch = fetchImpl || ((u, opts) => undiciFetch(u, { ...opts, dispatcher: agent }));
   const controller = new AbortController();
@@ -88,8 +96,9 @@ export async function safeFetchJson(rawUrl, { headers = {}, maxBytes = 15 * 1024
       break;
     }
     if (!res.ok) {
-      const hint = res.status === 401 || res.status === 403 ? ' (check the API key)' : res.status === 404 ? ' (check the address or board name)' : '';
-      throw new FetchError(`The server answered ${res.status} ${res.statusText || ''}`.trim() + hint, res.status);
+      const e = new FetchError(statusMessage(res.status, res.statusText), res.status);
+      e.retryAfter = res.headers.get('retry-after');
+      throw e;
     }
     const len = Number(res.headers.get('content-length') || 0);
     if (len && len > maxBytes) throw new FetchError('The response is too large.');
@@ -109,12 +118,35 @@ export async function safeFetchJson(rawUrl, { headers = {}, maxBytes = 15 * 1024
     } else {
       text = await res.text();
     }
-    try { return JSON.parse(text); } catch { throw new FetchError('The response was not valid JSON.'); }
+    try { return JSON.parse(text); } catch { throw new FetchError('The job site sent something that isn’t JSON. Check the address.'); }
   } catch (err) {
-    if (err.name === 'AbortError') throw new FetchError('The request timed out.');
+    if (err.name === 'AbortError') { const e = new FetchError(`The job site didn’t answer within ${Math.round(timeoutMs / 1000)} seconds.`); e.transient = true; throw e; }
     if (err instanceof FetchError) throw err;
-    throw new FetchError(err.cause?.message || err.message || 'Request failed');
+    const e = new FetchError(`Couldn’t reach the job site (${err.cause?.code || err.cause?.message || err.message || 'network error'}).`);
+    e.transient = true; // dropped connections and DNS hiccups are usually temporary
+    throw e;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Fetch JSON from an outside URL with safety limits.
+ * Temporary problems (time-outs, dropped connections, 429 and 5xx answers) are retried a couple of times,
+ * waiting a little longer each time and honoring Retry-After. Tests ("Test connection") pass retries: 0
+ * so they stay inside a web host's 30-second request limit.
+ * @returns parsed JSON
+ */
+export async function safeFetchJson(rawUrl, { headers = {}, maxBytes = 15 * 1024 * 1024, timeoutMs = 20_000, fetchImpl, retries = 2, retryDelaysMs = [1500, 4000] } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchOnce(rawUrl, { headers, maxBytes, timeoutMs, fetchImpl });
+    } catch (err) {
+      const temporary = err.transient || RETRY_STATUS.has(err.status);
+      if (!temporary || attempt >= retries) throw err;
+      const base = retryDelaysMs[Math.min(attempt, retryDelaysMs.length - 1)];
+      const asked = Number(err.retryAfter) * 1000;
+      await sleep(Number.isFinite(asked) && asked > 0 ? Math.min(asked, 10_000) : base);
+    }
   }
 }

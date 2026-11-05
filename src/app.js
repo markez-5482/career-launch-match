@@ -34,8 +34,8 @@ export function createApp({ db = defaultPool, fetchImpl } = {}) {
       directives: {
         'default-src': ["'self'"],
         'script-src': ["'self'"],
-        'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-        'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        'style-src': ["'self'", "'unsafe-inline'"],
+        'font-src': ["'self'", 'data:'],
         'img-src': ["'self'", 'data:'],
         'connect-src': ["'self'"],
         'frame-src': ["'self'"],
@@ -77,12 +77,14 @@ export function createApp({ db = defaultPool, fetchImpl } = {}) {
     res.set('Cache-Control', 'no-cache');
     res.sendFile(path.join(publicDir, 'index.html'));
   });
+  app.use((_req, res) => res.status(404).type('text/plain').send('Not found')); // missing files
 
   // ---------- Errors ----------
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, _next) => {
     const status = err.status || err.statusCode || 500;
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'The request body is not valid JSON.' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'That request is too large. Shorten the text or use a smaller file.' });
     if (status >= 500) {
       console.error(`[error] ${req.method} ${req.originalUrl}`, err);
       return res.status(500).json({ error: 'Something went wrong on our side. Please try again.' });

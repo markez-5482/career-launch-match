@@ -2,8 +2,9 @@
 import { refreshMe, session, role } from './state.js';
 import { route, setNotFound, setBeforeRender, setAfterRender, startRouter, navigate } from './router.js';
 import { runGuideFromAddress } from './onboarding.js';
-import { installGlobalHandlers, updateCounts } from './layout.js';
-import { toastError } from './ui.js';
+import { installGlobalHandlers, updateCounts, resetFrame } from './layout.js';
+import { toast, toastError } from './ui.js';
+import { initReveal } from './reveal.js';
 import { landing, studentHome } from './views/home.js';
 import { jobSearch, jobPage } from './views/jobs.js';
 import { login, signup, forgotPassword, resetPassword, verifyEmail } from './views/auth.js';
@@ -80,8 +81,25 @@ setAfterRender(runGuideFromAddress);
 
 window.addEventListener('unhandledrejection', (e) => { toastError(e.reason); });
 
+// The sign-in ran out while a page was open: refresh what we know and send them to sign in again, back to this page after
+let signingOut = false;
+window.addEventListener('clm:signed-out', async () => {
+  if (signingOut || !session.me?.user) return;
+  signingOut = true;
+  const me = await refreshMe();
+  if (!me.user) {
+    resetFrame();
+    toast('You were signed out. Sign in again to keep going.', { error: true });
+    navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`, { replace: true });
+  }
+  signingOut = false;
+});
+window.addEventListener('offline', () => toast('You’re offline. Changes won’t save until you reconnect.', { error: true }));
+window.addEventListener('online', () => toast('You’re back online.'));
+
 (async () => {
   installGlobalHandlers();
+  initReveal();
   await refreshMe();
   await startRouter();
 })();

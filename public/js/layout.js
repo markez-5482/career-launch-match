@@ -1,5 +1,6 @@
 // Page frames: the public site (logged out) and the signed-in app (sidebar + top bar + mobile tabs).
 import { $, $$, esc, icon, initials } from './ui.js';
+import { withThemeReveal } from './reveal.js';
 import { session, refreshMe } from './state.js';
 import { api } from './api.js';
 import { navigate } from './router.js';
@@ -39,11 +40,14 @@ function themeButton() {
   const dark = themeIsDark();
   return `<button type="button" class="icon-btn" data-theme-toggle aria-label="${dark ? 'Switch to light mode' : 'Switch to dark mode'}" title="${dark ? 'Light mode' : 'Dark mode'}">${icon(dark ? 'sun' : 'moon')}</button>`;
 }
-function toggleTheme() {
+function toggleTheme(button) {
   const next = themeIsDark() ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', next);
-  try { localStorage.setItem('clm.theme', next); } catch { /* ignore */ }
-  $$('[data-theme-toggle]').forEach((b) => { b.outerHTML = themeButton(); });
+  withThemeReveal(button, () => {
+    document.documentElement.setAttribute('data-theme', next);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#120C1C' : '#E8E6EE');
+    try { localStorage.setItem('clm.theme', next); } catch { /* ignore */ }
+    $$('[data-theme-toggle]').forEach((b) => { b.outerHTML = themeButton(); });
+  });
 }
 
 function publicShell() {
@@ -163,7 +167,8 @@ function closeMenus() {
 
 export function installGlobalHandlers() {
   document.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-theme-toggle]')) return toggleTheme();
+    const themeBtn = e.target.closest('[data-theme-toggle]');
+    if (themeBtn) return toggleTheme(themeBtn);
     const menuBtn = e.target.closest('[data-menu]');
     if (menuBtn) {
       const panel = menuBtn.nextElementSibling;

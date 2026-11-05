@@ -65,6 +65,7 @@ export const usajobs = {
         const data = await safeFetchJson(`${BASE}?${params}`, {
           headers: { 'User-Agent': email, 'Authorization-Key': apiKey },
           fetchImpl,
+          retries: preview ? 0 : 2,
         });
         const result = data?.SearchResult || {};
         const batch = result.SearchResultItems || [];
