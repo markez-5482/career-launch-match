@@ -49,5 +49,6 @@ export const config = {
   },
   // Allow business feed URLs on private networks (only for local testing)
   allowPrivateFeedUrls: bool(env.ALLOW_PRIVATE_FEED_URLS, false),
-  trustProxy: bool(env.TRUST_PROXY, false),
+  // Behind a host's router (Heroku sets DYNO) the visitor's real address and https come from forwarded headers
+  trustProxy: bool(env.TRUST_PROXY, !!env.DYNO),
 };

@@ -14,12 +14,17 @@ export const lever = {
   docsUrl: 'https://github.com/lever/postings-api',
   secretFields: [],
   configSchema: z.object({
-    site: z.string().trim().regex(/^[a-z0-9_.-]{2,80}$/i, 'Site name looks like "acmecorp" (from jobs.lever.co/acmecorp)'),
+    // Accepts the name or a pasted link ("jobs.lever.co/palantir", "api.lever.co/v0/postings/palantir")
+    site: z.preprocess((v) => {
+      const t = String(v ?? '').trim().replace(/[{}]/g, '');
+      const m = t.match(/lever\.co\/(?:v0\/postings\/)?([a-z0-9_.-]+)/i);
+      return (m ? m[1] : t).replace(/[{}]/g, '');
+    }, z.string().regex(/^[a-z0-9_.-]{2,80}$/i, 'Site name looks like "palantir" (from jobs.lever.co/palantir)')),
     companyName: z.string().trim().max(200).default(''),
     region: z.enum(['us', 'eu']).default('us'),
   }),
   configFields: [
-    { key: 'site', label: 'Lever site name', placeholder: 'acmecorp', help: 'From the careers URL: jobs.lever.co/<site name>' },
+    { key: 'site', label: 'Lever site name', placeholder: 'palantir', help: 'Type the name (like palantir), or paste a link to one of the company’s jobs.lever.co pages.' },
     { key: 'companyName', label: 'Company name', placeholder: 'Acme Corp' },
     { key: 'region', label: 'Region', type: 'select', options: [['us', 'United States'], ['eu', 'Europe']] },
   ],

@@ -45,7 +45,7 @@ export async function employerJobs() {
   main.querySelector('h1').focus({ preventScroll: true });
   const jobs = await api.get('/employer/jobs');
   const box = main.querySelector('#list');
-  box.innerHTML = jobs.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Job</th><th>Status</th><th>Closes</th><th class="num">Applicants</th><th></th></tr></thead><tbody>
+  box.innerHTML = jobs.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Job</th><th>Status</th><th>Closes</th><th class="num">Applicants</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
     ${jobs.map((j) => `<tr><td><strong>${['open', 'closed'].includes(j.status) ? `<a href="/jobs/${j.id}">${esc(j.title)}</a>` : esc(j.title)}</strong><br><span class="muted small">${TYPE_LABEL[j.jobType]} · ${WORKPLACE_LABEL[j.workplace]}${j.location ? ` · ${esc(j.location)}` : ''}${j.source !== 'employer' ? ' · from your feed' : ''}</span></td>
       <td>${statusBadge(j.status, j.status === 'pending_review' ? 'Awaiting approval' : null)}</td><td>${j.closesAt ? fmtDate(j.closesAt) : '-'}</td>
       <td class="num">${j.applyMethod === 'in_platform' ? `<a href="/employer/applicants?jobId=${j.id}">${j.applicants}</a>` : '<span class="muted small">external</span>'}</td>
@@ -120,7 +120,7 @@ export async function employerApplicants(ctx) {
   const [jobs, apps] = await Promise.all([api.get('/employer/jobs'), api.get(`/employer/applicants${qs({ jobId })}`)]);
   main.innerHTML = `<div class="view">${head('Employer', 'Applicants', 'Students who quick-applied to your jobs. Changing a status notifies the student.')}
     <div class="row"><label class="sr-only" for="jobFilter">Filter by job</label><select class="input" id="jobFilter" style="max-width:420px"><option value="">All jobs</option>${jobs.filter((j) => j.applyMethod === 'in_platform').map((j) => `<option value="${j.id}" ${String(j.id) === jobId ? 'selected' : ''}>${esc(j.title)} (${j.applicants})</option>`).join('')}</select></div>
-    <div class="stack" id="list"></div></div>`;
+    <h2 class="sr-only">Applicants</h2><div class="stack" id="list"></div></div>`;
   main.querySelector('h1').focus({ preventScroll: true });
   main.querySelector('#jobFilter').addEventListener('change', (e) => navigate(`/employer/applicants${qs({ jobId: e.target.value })}`));
   const box = main.querySelector('#list');

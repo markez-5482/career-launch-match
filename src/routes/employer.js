@@ -87,7 +87,7 @@ export function employerRoutes(db = pool, { fetchImpl } = {}) {
     if (!j) throw httpError(404, 'Job not found.');
     res.json({
       id: j.id, title: j.title, jobType: j.job_type, workplace: j.workplace, zip: j.zip || '', category: j.category, description: j.description,
-      payMin: j.pay_min, payMax: j.pay_max, payPeriod: j.pay_period, applyMethod: j.apply_method, applyUrl: j.apply_url || '',
+      payMin: j.pay_min, payMax: j.pay_max, payPeriod: j.pay_period, applyMethod: j.apply_method, applyUrl: safeUrl(j.apply_url),
       closesOn: j.closes_at ? new Date(j.closes_at).toISOString().slice(0, 10) : '', status: j.status,
     });
   });

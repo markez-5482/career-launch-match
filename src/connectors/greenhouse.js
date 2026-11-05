@@ -13,17 +13,32 @@ export const greenhouse = {
   docsUrl: 'https://developers.greenhouse.io/job-board.html',
   secretFields: [],
   configSchema: z.object({
-    boardToken: z.string().trim().regex(/^[a-z0-9_-]{2,80}$/i, 'Board name looks like "acmecorp" (from boards.greenhouse.io/acmecorp)'),
+    // Accepts the name, or a pasted careers / API link (".../boards/stripe/jobs", "job-boards.greenhouse.io/stripe/jobs/123")
+    boardToken: z.preprocess((v) => {
+      const t = String(v ?? '').trim().replace(/^GET\s+/i, '').replace(/[{}]/g, '');
+      const m = t.match(/greenhouse\.io\/(?:v1\/boards\/|embed\/job_board\?for=)?([a-z0-9_-]+)/i);
+      return (m ? m[1] : t).replace(/[{}]/g, '').toLowerCase();
+    }, z.string().regex(/^[a-z0-9_-]{2,80}$/i, 'Board name looks like "stripe" (from job-boards.greenhouse.io/stripe)')),
     companyName: z.string().trim().max(200).default(''),
   }),
   configFields: [
-    { key: 'boardToken', label: 'Board name', placeholder: 'acmecorp', help: 'From the careers URL: boards.greenhouse.io/<board name>' },
+    { key: 'boardToken', label: 'Board name', placeholder: 'stripe', help: 'Type the name (like stripe), or paste a link to one of the company’s Greenhouse job pages.' },
     { key: 'companyName', label: 'Company name (optional)', placeholder: 'Uses the board’s name if blank' },
   ],
 
   async fetchJobs({ config, fetchImpl, preview = false }) {
     const token = encodeURIComponent(config.boardToken);
-    const data = await safeFetchJson(`https://boards-api.greenhouse.io/v1/boards/${token}/jobs?content=true`, { fetchImpl, retries: preview ? 0 : 2 });
+    let data;
+    try {
+      data = await safeFetchJson(`https://boards-api.greenhouse.io/v1/boards/${token}/jobs?content=true`, { fetchImpl, retries: preview ? 0 : 2 });
+    } catch (err) {
+      if (err.status === 404) {
+        const e = new Error(`Greenhouse has no public job board named “${config.boardToken}”. Check the spelling, or the company may have turned its public board off.`);
+        e.status = 404;
+        throw e;
+      }
+      throw err;
+    }
     let boardName = config.companyName;
     if (!boardName) {
       try { boardName = (await safeFetchJson(`https://boards-api.greenhouse.io/v1/boards/${token}`, { fetchImpl, retries: preview ? 0 : 2 }))?.name; } catch { /* optional */ }

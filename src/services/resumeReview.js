@@ -47,7 +47,7 @@ export async function inDemandSkills(db, userId, { limit = 8 } = {}) {
   const { rows: [p] } = await db.query('select interests from student_profiles where user_id = $1', [userId]);
   const interests = p?.interests?.length ? p.interests : null;
   const { rows } = await db.query(
-    `with pool as (select id from jobs where status = 'open' and ($2::text[] is null or category = any($2)))
+    `with pool as (select id from jobs where status = 'open' and duplicate_of is null and ($2::text[] is null or category = any($2)))
      select s.id, s.name, s.category, count(*)::int as jobs, (select count(*) from pool)::int as total
        from job_skills js join pool on pool.id = js.job_id join skills s on s.id = js.skill_id
       where not exists (select 1 from student_skills ss where ss.user_id = $1 and ss.skill_id = s.id)

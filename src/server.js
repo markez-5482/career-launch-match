@@ -11,6 +11,12 @@ if (!config.secretKey) {
   console.warn('⚠ CLM_SECRET_KEY is not set. Run `npm run setup`. API keys can’t be saved in the database until it is.');
 }
 
+if (config.isProd) {
+  // Settings that don't stop the site but quietly break emails and links on the live site
+  if (/localhost/.test(config.publicUrl)) console.warn('⚠ PUBLIC_URL is not set. Email links will point to localhost. Set it to https://www.yourdomain.me');
+  if (config.smtp.host && /@localhost>?$/.test(config.smtp.from)) console.warn('⚠ MAIL_FROM is not set. Your email service will refuse to send. Set it to Career Launch Match <no-reply@yourdomain.me>');
+  if (!config.secretKey) console.warn('⚠ CLM_SECRET_KEY is not set on the live site. Saved API keys won’t work.');
+}
 const { createApp } = await import('./app.js');
 const { startScheduler, stopScheduler } = await import('./services/scheduler.js');
 const { migrate } = await import('../scripts/migrate.js');

@@ -143,7 +143,7 @@ export async function trackJob(jobId) {
 
 /** External apply: open the official posting, then ask whether they applied so we can track and remind. */
 export async function applyExternal(job) {
-  window.open(job.applyUrl, '_blank', 'noopener');
+  if (/^https?:\/\//i.test(job.applyUrl || '')) window.open(job.applyUrl, '_blank', 'noopener');
   const have = job.skills.filter((s) => s.have).map((s) => s.name);
   const resumes = await api.get('/me/resumes').catch(() => []);
   const def = resumes.find((r) => r.isDefault);

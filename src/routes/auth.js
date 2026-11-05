@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { config } from '../config.js';
 import { pool, tx } from '../db.js';
 import { parse, httpError } from '../http.js';
@@ -12,7 +12,22 @@ import { deleteResumeFile } from '../services/resumes.js';
 import { formatUsPhone, PHONE_MESSAGE } from '../lib/phone.js';
 
 const email = z.string().trim().toLowerCase().email('Enter a valid email address').max(200);
-const strictLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.isTest ? 1000 : 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many attempts. Wait a few minutes and try again.' } });
+// Limits that stop password guessing without blocking a whole campus that shares one Wi-Fi address
+const MIN15 = 15 * 60 * 1000;
+const ip = (req) => ipKeyGenerator(req.ip || '');
+const emailOf = (req) => String(req.body?.email || '').trim().toLowerCase().slice(0, 200);
+const limiter = (windowMs, limit, keyGenerator, extra = {}) => rateLimit({
+  windowMs, limit: config.isTest ? 1000 : limit, keyGenerator, standardHeaders: 'draft-8', legacyHeaders: false,
+  message: { error: 'Too many attempts. Wait a few minutes and try again.' }, ...extra,
+});
+// Sign-in: 10 wrong passwords per account per address, 100 per address; correct sign-ins don't count
+const loginPerAccount = limiter(MIN15, 10, (req) => `${ip(req)}|${emailOf(req)}`, { skipSuccessfulRequests: true });
+const loginPerAddress = limiter(MIN15, 100, ip, { skipSuccessfulRequests: true });
+const signupLimit = limiter(60 * 60 * 1000, 100, ip);
+const forgotPerAccount = limiter(60 * 60 * 1000, 5, (req) => `${ip(req)}|${emailOf(req)}`);
+const forgotPerAddress = limiter(MIN15, 30, ip);
+const resetLimit = limiter(MIN15, 20, ip);
+const accountLimit = limiter(MIN15, 10, (req) => `u:${req.user?.id || ip(req)}`);
 
 async function sendVerification(db, user) {
   const token = newToken();
@@ -68,7 +83,7 @@ export function authRoutes(db = pool) {
 
   r.get('/me', async (req, res) => res.json(await getMe(db, req.user)));
 
-  r.post('/signup', strictLimit, async (req, res) => {
+  r.post('/signup', signupLimit, async (req, res) => {
     const body = parse(z.object({
       role: z.enum(['student', 'employer']),
       fullName: z.string().trim().min(2, 'Enter your name').max(100),
@@ -124,7 +139,7 @@ export function authRoutes(db = pool) {
     res.status(201).json({ ok: true, role: user.role });
   });
 
-  r.post('/login', strictLimit, async (req, res) => {
+  r.post('/login', loginPerAddress, loginPerAccount, async (req, res) => {
     const body = parse(z.object({ email, password: z.string().min(1, 'Enter your password').max(200) }), req.body);
     const { rows: [u] } = await db.query('select id, password_hash, is_active from users where lower(email) = $1', [body.email]);
     // Always run a hash check so response time doesn't reveal whether the email exists
@@ -150,14 +165,14 @@ export function authRoutes(db = pool) {
     res.json({ ok: true });
   });
 
-  r.post('/resend-verification', requireUser(), strictLimit, async (req, res) => {
+  r.post('/resend-verification', requireUser(), accountLimit, async (req, res) => {
     if (req.user.emailVerified) return res.json({ ok: true, alreadyVerified: true });
     const { rows: [u] } = await db.query('select id, email, full_name from users where id = $1', [req.user.id]);
     await sendVerification(db, u);
     res.json({ ok: true });
   });
 
-  r.post('/forgot-password', strictLimit, async (req, res) => {
+  r.post('/forgot-password', forgotPerAddress, forgotPerAccount, async (req, res) => {
     const body = parse(z.object({ email }), req.body);
     const { rows: [u] } = await db.query('select id, email, full_name from users where lower(email) = $1 and is_active', [body.email]);
     if (u) {
@@ -175,7 +190,7 @@ export function authRoutes(db = pool) {
     res.json({ ok: true }); // same answer either way, so emails can't be discovered
   });
 
-  r.post('/reset-password', strictLimit, async (req, res) => {
+  r.post('/reset-password', resetLimit, async (req, res) => {
     const body = parse(z.object({ token: z.string().min(10).max(200), password: z.string().max(200) }), req.body);
     const { rows: [t] } = await db.query(
       `select t.id, u.id as user_id, u.email, u.full_name from auth_tokens t join users u on u.id = t.user_id
@@ -192,7 +207,7 @@ export function authRoutes(db = pool) {
     res.json({ ok: true });
   });
 
-  r.post('/change-password', requireUser(), strictLimit, async (req, res) => {
+  r.post('/change-password', requireUser(), accountLimit, async (req, res) => {
     const body = parse(z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().max(200) }), req.body);
     const { rows: [u] } = await db.query('select password_hash from users where id = $1', [req.user.id]);
     if (!(await verifyPassword(body.currentPassword, u.password_hash))) throw httpError(400, 'Your current password is incorrect.', { fields: { currentPassword: 'Incorrect' } });
@@ -203,7 +218,7 @@ export function authRoutes(db = pool) {
     res.json({ ok: true });
   });
 
-  r.delete('/account', requireUser(), strictLimit, async (req, res) => {
+  r.delete('/account', requireUser(), accountLimit, async (req, res) => {
     const body = parse(z.object({ password: z.string().min(1, 'Enter your password to confirm').max(200) }), req.body);
     const { rows: [u] } = await db.query('select password_hash from users where id = $1', [req.user.id]);
     if (!(await verifyPassword(body.password, u.password_hash))) throw httpError(400, 'Password is incorrect.', { fields: { password: 'Incorrect' } });

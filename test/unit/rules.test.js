@@ -221,3 +221,14 @@ test('U.S. phone numbers are checked and tidied', () => {
   for (const v of ['404-555-0142', '(404) 555-0142', '404.555.0142', '+1 404 555 0142', '14045550142']) assert.equal(formatUsPhone(v), '(404) 555-0142', v);
   for (const v of ['', '555-0142', '011 404 555 0142', '(104) 555-0142', 'call me']) assert.equal(formatUsPhone(v), null, v);
 });
+
+test('big-company boards: staff who hire students, doctorate fellowships and grad programs', () => {
+  const now = new Date('2026-11-05');
+  const yes = (title, description = '') => assert.equal(checkEligibility({ title, description, now }).eligible, true, title);
+  const no = (title, description = '') => assert.equal(checkEligibility({ title, description, now }).eligible, false, title);
+  no('Early Career Recruiter'); no('University Recruiter'); no('Campus Recruiting Coordinator'); no('Emerging Talent Recruiter');
+  yes('Recruiting Intern'); yes('Associate Recruiter'); yes('Talent Sourcing Intern');
+  no('Postdoctoral Research Fellow'); no('Research Fellow', 'You must have completed a PhD.'); no('Cardiology Fellow', 'Board-certified physicians only.');
+  yes('Graduate Fellowship', 'For current PhD students.');
+  yes('Associate Product Manager'); yes('Junior Account Executive'); no('Account Executive'); no('Associate Manager, Strategy & Operations');
+});

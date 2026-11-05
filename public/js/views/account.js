@@ -14,7 +14,7 @@ export async function notificationsPage() {
   main.innerHTML = `<div class="view">
     <div class="page-head"><div><p class="eyebrow">Notifications</p><h1 tabindex="-1">Updates and reminders</h1><p>Follow-ups, deadlines and replies from employers. We also email these unless you turn them off.</p></div>
       <div class="page-actions"><a class="btn btn-ghost" href="/notifications/settings">${icon('mail')}Email settings</a><button type="button" class="btn btn-outline" data-read-all>${icon('check')}Mark all read</button></div></div>
-    <div class="stack" id="notes"><div class="skeleton" style="height:80px"></div></div></div>`;
+    <h2 class="sr-only">Your notifications</h2><div class="stack" id="notes"><div class="skeleton" style="height:80px"></div></div></div>`;
   main.querySelector('h1').focus({ preventScroll: true });
   const box = main.querySelector('#notes');
   const notes = await api.get('/notifications');

@@ -58,5 +58,5 @@ export function termsPage() {
 export function notFoundPage() {
   setTitle('Page not found');
   const main = frame(session.me?.user ? 'app' : 'public');
-  main.innerHTML = `<div class="${session.me?.user ? '' : 'page '}view">${emptyState({ iconName: 'compass', title: 'We couldn’t find that page', text: 'The link may be old, or the page may have moved.', actions: '<a class="btn btn-primary" href="/">Go home</a><a class="btn btn-outline" href="/jobs">Find jobs</a>' })}</div>`;
+  main.innerHTML = `<div class="${session.me?.user ? '' : 'page '}view">${emptyState({ iconName: 'compass', level: 1, title: 'We couldn’t find that page', text: 'The link may be old, or the page may have moved.', actions: '<a class="btn btn-primary" href="/">Go home</a><a class="btn btn-outline" href="/jobs">Find jobs</a>' })}</div>`;
 }

@@ -2,7 +2,7 @@
 import { pool } from '../db.js';
 import { scoreJob, scoreLabel } from '../lib/scoring.js';
 import { getSkillCatalog } from './catalog.js';
-import { truncate } from '../lib/text.js';
+import { truncate, safeUrl } from '../lib/text.js';
 
 const HAVERSINE = (latA, lngA, latB, lngB) =>
   `(3958.8 * 2 * asin(least(1, sqrt(power(sin(radians(${latB} - ${latA}) / 2), 2) + cos(radians(${latA})) * cos(radians(${latB})) * power(sin(radians(${lngB} - ${lngA}) / 2), 2)))))`;
@@ -69,7 +69,7 @@ export async function searchJobs(p, db = pool) {
   const radius = p.radius || ctx?.radiusMiles || 50;
   const scoringCtx = ctx ? { ...ctx, ...(origin ? { lat: origin.lat, lng: origin.lng, hasLocation: true, radiusMiles: radius } : {}) } : null;
 
-  const where = [`j.status = 'open'`];
+  const where = [`j.status = 'open'`, 'j.duplicate_of is null'];
   if (p.q) {
     const qp = add(p.q);
     where.push(`(j.search_vector @@ websearch_to_tsquery('english', ${qp}) or j.title ilike '%' || ${add(p.q.replace(/[%_\\]/g, ''))} || '%' or j.company_name ilike '%' || ${add(p.q.replace(/[%_\\]/g, ''))} || '%')`);
@@ -164,7 +164,7 @@ export async function getJob(id, userId, db = pool) {
     id: j.id, title: j.title, companyName: j.company_name, companyId: j.company_id,
     company: j.company_id && j.company_status === 'approved' ? { website: j.company_website, description: j.company_description } : null,
     summary: j.summary, description: j.description, jobType: j.job_type, workplace: j.workplace, category: j.category,
-    payMin: j.pay_min, payMax: j.pay_max, payPeriod: j.pay_period, applyUrl: j.apply_url, applyMethod: j.apply_method,
+    payMin: j.pay_min, payMax: j.pay_max, payPeriod: j.pay_period, applyUrl: safeUrl(j.apply_url) || null, applyMethod: j.apply_method,
     requiredDocuments: j.required_documents, eligibilityReason: j.eligibility_reason, source: j.source,
     postedAt: j.posted_at, closesAt: j.closes_at, status: j.status,
     locations: locations.map((l) => ({ label: l.label, city: l.city, state: l.state })),

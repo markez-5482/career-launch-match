@@ -63,8 +63,8 @@ export function scoreBadge(match, xl = false) {
   return `<div class="score score-${tier}${xl ? ' score-xl' : ''}" role="img" aria-label="${match.score} percent, ${esc(match.label)}"><span class="ring" style="--p:${match.score}"><b>${match.score}%</b></span><span class="score-label">${esc(match.label)}</span></div>`;
 }
 
-export function emptyState({ iconName = 'info', title, text = '', actions = '' }) {
-  return `<div class="empty"><div class="empty-icon">${icon(iconName)}</div><h3>${title}</h3>${text ? `<p>${text}</p>` : ''}${actions ? `<div class="empty-actions">${actions}</div>` : ''}</div>`;
+export function emptyState({ iconName = 'info', title, text = '', actions = '', level = 3 }) {
+  return `<div class="empty"><div class="empty-icon">${icon(iconName)}</div><h${level}${level === 1 ? ' tabindex="-1"' : ''}>${title}</h${level}>${text ? `<p>${text}</p>` : ''}${actions ? `<div class="empty-actions">${actions}</div>` : ''}</div>`;
 }
 
 export const statusBadge = (status, label) => `<span class="badge-status st-${esc(status)}">${esc(label || String(status).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()))}</span>`;

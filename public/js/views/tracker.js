@@ -15,7 +15,7 @@ export async function savedPage() {
   setTopbarTitle('Saved jobs');
   main.innerHTML = `<div class="view">
     <div class="page-head"><div><p class="eyebrow">Saved jobs</p><h1 tabindex="-1">Keep your best options together</h1><p>We’ll remind you a few days before any of these close.</p></div></div>
-    <div class="grid-2" id="savedList"><div class="skeleton" style="height:180px"></div></div></div>`;
+    <h2 class="sr-only">Your saved jobs</h2><div class="grid-2" id="savedList"><div class="skeleton" style="height:180px"></div></div></div>`;
   main.querySelector('h1').focus({ preventScroll: true });
   const box = main.querySelector('#savedList');
   const ids = await api.get('/me/saved');
@@ -107,7 +107,7 @@ export async function trackerPage(ctx) {
       <div class="page-actions"><a class="btn btn-outline" href="/api/me/applications.csv" data-native download>${icon('download')}Export CSV</a><button type="button" class="btn btn-primary" data-add>${icon('plus')}Track a job</button></div></div>
     <div class="pipeline" id="pipeline" role="group" aria-label="Filter by status"></div>
     <p class="muted" id="trackSummary"></p>
-    <div class="track-list" id="trackList"></div></div>`;
+    <h2 class="sr-only">Your applications</h2><div class="track-list" id="trackList"></div></div>`;
   main.querySelector('h1').focus({ preventScroll: true });
   let apps = await api.get('/me/applications');
   const resumes = await api.get('/me/resumes').catch(() => []);

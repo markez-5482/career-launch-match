@@ -1,11 +1,11 @@
 {
   "name": "career-launch-match",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "private": true,
   "description": "Career Launch Match: internships and early-career jobs for students, with saved resumes, application tracking, follow-up reminders, an employer portal and API job imports.",
   "type": "module",
   "engines": {
-    "node": "20.x || 22.x"
+    "node": "22.x"
   },
   "scripts": {
     "setup": "node scripts/setup.js",
@@ -18,6 +18,7 @@
     "doctor": "node scripts/doctor.js"
   },
   "dependencies": {
+    "compression": "^1.8.2",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.2",
     "helmet": "^8.3.0",

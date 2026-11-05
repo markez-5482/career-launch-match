@@ -137,6 +137,8 @@ export async function runConnection(connectionId, { trigger = 'manual', fetchImp
               next_run_at = now() + make_interval(mins => case when $2 = 'failed' then least(schedule_minutes, 30) else schedule_minutes end),
               updated_at = now() where id = $1`,
       [connectionId, runStatus, errorMessage]);
+    if (!fatal && stats.inserted) await markDuplicates(db);
+    if (fatal) await pauseIfAlwaysRefused(db, connectionId);
     return { runId, status: runStatus, error: errorMessage, ...stats, skipReasons: summarizeReasons(skips) };
   } finally {
     try { await lockClient.query("select pg_advisory_unlock(hashtext('clm-import'), $1::int)", [connectionId]); } catch { /* ignore */ }
@@ -144,8 +146,55 @@ export async function runConnection(connectionId, { trigger = 'manual', fetchImp
   }
 }
 
-/** Mark jobs whose closing date has passed as closed. */
+/**
+ * Mark jobs whose closing date has passed as closed. Imported jobs that no feed has listed for 30 days
+ * are closed too (a safety net for feeds that stop answering or empty out).
+ */
 export async function closeExpiredJobs(db = pool) {
-  const { rowCount } = await db.query(`update jobs set status = 'closed', updated_at = now() where status = 'open' and closes_at < now()`);
-  return rowCount;
+  const { rowCount: expired } = await db.query(`update jobs set status = 'closed', updated_at = now() where status = 'open' and closes_at < now()`);
+  const { rowCount: stale } = await db.query(
+    `update jobs set status = 'closed', updated_at = now()
+      where status = 'open' and connection_id is not null and last_seen_at < now() - interval '30 days'`);
+  await markDuplicates(db);
+  return expired + stale;
+}
+
+// Where a job came from, best first. A company's own board beats a job-search site listing the same job.
+const SOURCE_RANK = `case j.source when 'employer' then 0 when 'greenhouse' then 1 when 'lever' then 1 when 'custom_json' then 2
+                     when 'usajobs' then 2 else 5 end`;
+// Company names match without "Inc", "LLC" and punctuation; titles match without punctuation
+const KEY = (t) => `regexp_replace(regexp_replace(lower(${t}.company_name), '\\m(inc|incorporated|llc|ltd|corp|corporation|co|company|plc|the)\\M', '', 'g'), '[^a-z0-9]+', '', 'g'),
+  regexp_replace(lower(${t}.title), '[^a-z0-9]+', '', 'g')`;
+
+/** Show each job once: when the same company + title is open from two sources, hide all but the best copy. */
+export async function markDuplicates(db = pool) {
+  await db.query(`
+    with ranked as (
+      select j.id, j.source, first_value(j.id) over w as keep_id, first_value(j.source) over w as keep_source
+        from jobs j where j.status = 'open'
+      window w as (partition by ${KEY('j')} order by ${SOURCE_RANK}, j.first_seen_at, j.id)
+    ), decided as (
+      -- Only a copy from a *different* source is hidden; one company posting the same title in two cities keeps both
+      select id, case when source <> keep_source then keep_id end as dup from ranked
+    )
+    update jobs t set duplicate_of = d.dup from decided d
+     where d.id = t.id and t.duplicate_of is distinct from d.dup`);
+  // A job whose kept copy closed shows again
+  await db.query(`update jobs set duplicate_of = null where duplicate_of is not null and status <> 'open'`);
+}
+
+/**
+ * A connection the job site keeps refusing (wrong board name, bad key) is paused after 3 failed runs in a row,
+ * instead of failing every 30 minutes forever. Temporary trouble (timeouts, "busy") never pauses it.
+ */
+async function pauseIfAlwaysRefused(db, connectionId) {
+  const { rows } = await db.query(
+    'select status, error_message from import_runs where connection_id = $1 order by id desc limit 3', [connectionId]);
+  const refused = (r) => r.status === 'failed' && /\b(401|403|404)\b|refused the request|not found|no public job board/i.test(r.error_message || '');
+  if (rows.length === 3 && rows.every(refused)) {
+    await db.query(
+      `update api_connections set status = 'paused', next_run_at = null, updated_at = now(),
+              last_error = 'Paused after 3 failed tries in a row: ' || coalesce(last_error, '') where id = $1 and status = 'active'`,
+      [connectionId]);
+  }
 }

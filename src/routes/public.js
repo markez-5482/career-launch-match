@@ -30,7 +30,7 @@ export function publicRoutes(db = pool) {
               count(*) filter (where workplace = 'remote')::int as remote,
               count(distinct company_name)::int as employers,
               count(*) filter (where coalesce(posted_at, first_seen_at) > now() - interval '7 days')::int as new_week
-         from jobs where status = 'open'`);
+         from jobs where status = 'open' and duplicate_of is null`);
     res.set('Cache-Control', 'public, max-age=60');
     res.json({ openJobs: s.open_jobs, internships: s.internships, entryLevel: s.entry_level, remote: s.remote, employers: s.employers, newThisWeek: s.new_week });
   });

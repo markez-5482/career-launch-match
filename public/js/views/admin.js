@@ -43,7 +43,7 @@ export async function adminOverview() {
 
 export async function adminConnections() {
   setTitle('API connections'); const main = frame('app'); setTopbarTitle('API connections');
-  main.innerHTML = `<div class="view">${head('Admin', 'API connections', 'Outside job sources that feed the site. Each one is checked on a schedule, and only student-eligible jobs are imported.', `<a class="btn btn-primary" href="/admin/connections/new">${icon('plus')}Add an API</a>`)}<div id="list" class="conn-grid"><div class="skeleton" style="height:180px"></div></div></div>`;
+  main.innerHTML = `<div class="view">${head('Admin', 'API connections', 'Outside job sources that feed the site. Each one is checked on a schedule, and only student-eligible jobs are imported.', `<a class="btn btn-primary" href="/admin/connections/new">${icon('plus')}Add an API</a>`)}<h2 class="sr-only">Your connections</h2><div id="list" class="conn-grid"><div class="skeleton" style="height:180px"></div></div></div>`;
   main.querySelector('h1').focus({ preventScroll: true });
   const conns = await api.get('/admin/connections');
   const box = main.querySelector('#list');
@@ -165,12 +165,12 @@ export async function adminJobs(ctx) {
   let status = ctx.query.get('status') || '';
   let q = '';
   main.innerHTML = `<div class="view">${head('Admin', 'Jobs', 'Every listing, from every source. Remove anything that shouldn’t be on the site.')}
-    <div class="row"><input class="input" style="max-width:340px" type="search" placeholder="Search title or company" id="q"><select class="input" style="max-width:200px" id="st">${[['', 'All statuses'], ['open', 'Open'], ['pending_review', 'Pending review'], ['closed', 'Closed'], ['removed', 'Removed'], ['draft', 'Draft']].map(([v, l]) => `<option value="${v}" ${v === status ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="row"><input class="input" style="max-width:340px" type="search" placeholder="Search title or company" id="q" aria-label="Search title or company"><select class="input" style="max-width:200px" id="st" aria-label="Filter by status">${[['', 'All statuses'], ['open', 'Open'], ['pending_review', 'Pending review'], ['closed', 'Closed'], ['removed', 'Removed'], ['draft', 'Draft']].map(([v, l]) => `<option value="${v}" ${v === status ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div id="list"></div></div>`;
   main.querySelector('h1').focus({ preventScroll: true });
   const load = async () => {
     const rows = await api.get(`/admin/jobs${qs({ q, status })}`);
-    main.querySelector('#list').innerHTML = rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Job</th><th>Source</th><th>Status</th><th>Why it’s listed</th><th></th></tr></thead><tbody>
+    main.querySelector('#list').innerHTML = rows.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Job</th><th>Source</th><th>Status</th><th>Why it’s listed</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
       ${rows.map((j) => `<tr><td><a href="/jobs/${j.id}"><strong>${esc(j.title)}</strong></a><br><span class="muted small">${esc(j.companyName)} · ${esc(j.location || j.workplace)}</span></td><td>${esc(PROVIDER[j.source] || j.source)}</td><td>${statusBadge(j.status)}</td><td class="small muted">${esc(j.eligibilityReason)}</td>
         <td>${j.status === 'removed' ? `<button type="button" class="btn btn-outline btn-sm" data-set="open" data-id="${j.id}">Restore</button>` : `<button type="button" class="btn btn-danger btn-sm" data-set="removed" data-id="${j.id}">Remove</button>`}</td></tr>`).join('')}
     </tbody></table></div>` : emptyState({ iconName: 'briefcase', title: 'No jobs match' });

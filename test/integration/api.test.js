@@ -395,7 +395,7 @@ test('admin: Greenhouse and custom JSON connections with mapping and auth header
   const broken = await c.post('/api/admin/connections', { name: 'Typo board', provider: 'greenhouse', config: { boardToken: 'not-a-board' }, scheduleMinutes: 1440 });
   const failedRun = (await c.post(`/api/admin/connections/${broken.data.id}/run`)).data;
   assert.equal(failedRun.status, 'failed');
-  assert.match(failedRun.error, /404/);
+  assert.match(failedRun.error, /no public job board named “not-a-board”/);
   const { rows: [nr] } = await pool.query('select extract(epoch from next_run_at - now())::int as secs from api_connections where id = $1', [broken.data.id]);
   assert.ok(nr.secs > 25 * 60 && nr.secs <= 30 * 60, `next try in ${nr.secs}s`);
   await c.del(`/api/admin/connections/${broken.data.id}`);

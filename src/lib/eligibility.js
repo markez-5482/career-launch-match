@@ -8,6 +8,12 @@ const ENTRY = /\b(entry[- ]level|new grad(?:uate)?s?|recent grad(?:uate)?s?|rece
 const EXPERIENCE = /(?:(?:minimum|at least|min\.?)\s+(?:of\s+)?)?(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*(\d{1,2})\s*)?(?:years?|yrs?)\.?\s+(?:of\s+)?(?:[A-Za-z0-9][\w/+.-]*\s+){0,4}experience/gi;
 // Staff who run internship programs are not interns
 const INTERN_STAFF = /\binterns?(?:hips?)?\s+(?:program\s+)?(?:manager|coordinator|director|lead|recruiter|specialist|supervisor|administrator)\b/i;
+// Recruiters and coordinators who run student hiring ("Early Career Recruiter") are staff jobs, not student jobs
+const STUDENT_HIRING_STAFF = /\b(early[- ]careers?|university|campus|emerging talent|new grad(?:uate)?s?|student programs?|internship programs?)\b.*\b(recruit(?:er|ing)|sourcer|talent partner|coordinator|program (?:manager|lead|specialist))\b|\b(recruit(?:er|ing)|sourcer|talent partner|coordinator)\b.*\b(early[- ]careers?|university|campus|emerging talent|new grad(?:uate)?s?)\b/i;
+// Fellowships that need a finished doctorate or medical degree aren't for students
+const DOCTORATE_FELLOW = /\b(post-?doc(?:toral)?|physicians?|residency|m\.?d\.? required|board[- ]certified|clinical fellow(?:ship)?|medical fellow(?:ship)?|completed (?:a |your )?(?:ph\.?d|doctorate|medical degree))\b/i;
+// Well-known new-graduate programs whose titles contain "Manager" or "Executive"
+const GRAD_PROGRAM_TITLE = /\b(associate product (?:marketing )?manager|rotational (?:product )?manager|^(?:junior|jr\.?)\s+(?:account|sales|marketing) (?:executive|manager))\b/i;
 // Federal programs written for students or new graduates (can start above GS-11, e.g. law clerks with an LL.M.)
 const STUDENT_PROGRAM = /\b(students?|honors program|recent grad(?:uate)?s?|ll\.?m\.?|j\.?d\.? candidates?)\b/i;
 const GS_FAMILY = /^(GS|GG|GL|GP|GM|GW)$/i;
@@ -80,6 +86,17 @@ export function checkEligibility(job) {
   if (stale) return { eligible: false, jobType: null, reason: stale };
 
   const isInternTitle = INTERN.test(title) && !INTERN_STAFF.test(title);
+  if (!isInternTitle && STUDENT_HIRING_STAFF.test(title)) {
+    return { eligible: false, jobType: null, reason: 'Staff job that runs student hiring, not a student job' };
+  }
+  // "Fellow" alone doesn't make a student job: postdoc and medical fellowships need a finished doctorate
+  const onlyFellow = isInternTitle && /\bfellow(?:ship)?s?\b/i.test(title) && !/\b(intern|internship|co-?op|apprentice|student|undergrad|graduate fellowship)\b/i.test(title);
+  if (onlyFellow && DOCTORATE_FELLOW.test(`${title}\n${desc}`)) {
+    return { eligible: false, jobType: null, reason: 'Needs a finished doctorate or medical degree' };
+  }
+  if (GRAD_PROGRAM_TITLE.test(title)) {
+    return { eligible: true, jobType: 'entry_level', reason: 'New-graduate program role' };
+  }
   const federalStudentPath = paths.includes('student') || paths.includes('graduates');
   // A real GS grade (other pay plans like FCA's use different numbers)
   const gsGrade = lowGrade !== null && Number.isFinite(lowGrade) && lowGrade <= 15 && (!job.payPlan || GS_FAMILY.test(job.payPlan)) ? lowGrade : null;

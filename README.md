@@ -16,7 +16,7 @@ Open your **Ubuntu** terminal and run these, one line at a time. If the zip is s
 ```bash
 sudo apt update && sudo apt install -y unzip
 cd ~
-unzip -o /mnt/c/Users/YOUR-WINDOWS-NAME/Downloads/career-launch-match-v12.zip
+unzip -o /mnt/c/Users/YOUR-WINDOWS-NAME/Downloads/career-launch-match-v13.zip
 cd ~/career-launch-match
 bash install.sh
 ```
@@ -68,6 +68,37 @@ npm run dev
 ```
 Next time, run `cd ~/career-launch-match && npm run dev`. To get updates from GitHub, run `git pull && npm install`.
 
+## 1c. Moving to a new Linux laptop (Ubuntu, Debian, Mint or Pop!_OS)
+
+Your code moves through GitHub. Your local database and `.env` stay on the old computer, and the new laptop gets fresh ones.
+
+```bash
+# 1. Tools to get the code
+sudo apt update && sudo apt install -y git gh curl unzip
+gh auth login --web --git-protocol https
+git config --global user.name "Your Name"
+git config --global user.email "the email on your GitHub account"
+
+# 2. The code
+gh repo clone markez-5482/career-launch-match ~/career-launch-match
+cd ~/career-launch-match
+grep '"version"' package.json     # should match the newest zip from the chat
+
+# 3. Everything else: Node.js 22, PostgreSQL, libraries, .env, database, demo data
+bash install.sh
+
+# 4. Start it, then open http://localhost:3000
+npm run dev
+```
+
+If the version is older than the newest zip, the last update was never pushed. Download the zip from the chat, then run `unzip -o ~/Downloads/career-launch-match-vN.zip -d ~` and `cd ~/career-launch-match && npm install`. Then push it so GitHub is up to date: `git add . && git commit -m "Update" && git push`.
+
+What doesn't come over:
+- **Saved API keys.** Each computer locks keys with its own secret in `.env`. Sign in as `admin@clm.test`, open **API connections → USAJOBS**, enter the key and email again, then **Save** and **Turn on**. Turn on **The Muse** too.
+- **Test accounts and imported jobs.** These lived in the old laptop's database. The demo accounts come back with `install.sh`, and jobs come back after **Run now**.
+
+On a regular Linux install, PostgreSQL starts by itself when the laptop starts. After a restart, `cd ~/career-launch-match && npm run dev` is all you need. New versions from the chat go straight to `~/Downloads`, so updating is `unzip -o ~/Downloads/career-launch-match-vN.zip -d ~`, then `npm install` and `npm run dev`.
+
 ## 2. Start the website
 
 ```bash
@@ -87,19 +118,19 @@ Open **http://localhost:3000** in any browser, including your Windows browser. P
 
 ### Updating to a new version
 Your data is kept: accounts, jobs and saved API keys live in PostgreSQL, not in the folder.
-1. Download the new zip from the chat to your Windows computer (for example `career-launch-match-v12.zip`).
-2. In Ubuntu, copy it over from your Windows user folder (this finds your Windows user name and checks Downloads, Desktop and OneDrive). Change `v12` to the new version number:
+1. Download the new zip from the chat to your Windows computer (for example `career-launch-match-v13.zip`).
+2. In Ubuntu, copy it over from your Windows user folder (this finds your Windows user name and checks Downloads, Desktop and OneDrive). Change `v13` to the new version number:
 ```bash
 WIN="$(wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')")"
-Z="$(find "$WIN" -maxdepth 3 -iname 'career-launch-match-v12*.zip' 2>/dev/null | head -1)"
+Z="$(find "$WIN" -maxdepth 3 -iname 'career-launch-match-v13*.zip' 2>/dev/null | head -1)"
 echo "Found: $Z"
-cp "$Z" ~/career-launch-match-v12.zip
+cp "$Z" ~/career-launch-match-v13.zip
 ```
    (Or drag it in: run `cd ~ && explorer.exe .` and drag the zip into the window that opens.)
 3. Unzip it and check the version:
 ```bash
 cd ~
-unzip -o career-launch-match-v12.zip
+unzip -o career-launch-match-v13.zip
 cd ~/career-launch-match
 grep '"version"' package.json
 ```
@@ -217,6 +248,8 @@ gh repo create career-launch-match --private --source . --push
 4. **Deploy:**
    1. Choose **GitHub**, connect the repository, and turn on **Automatic Deploys** from `main`.
    2. Click **Deploy Branch** and wait for the build log to finish.
+   3. Open **More → View logs**. Lines starting with ⚠ name a missing setting (for example `PUBLIC_URL` or `MAIL_FROM`). Fix them in Config Vars.
+   4. Visit `/healthz` on your app's address. It should say `{"ok":true}`.
 5. **More → Run console:** run `npm run create-admin -- you@yourschool.edu "Your Name"`, then choose a password.
 6. **Open app** and sign in.
    1. Go to **API connections → USAJOBS**, enter your key and registered email, then **Save** and **Turn on**.
@@ -302,4 +335,28 @@ Version 2.9 ("Signal night") gives the site its own look instead of the usual bl
   - Pages rise in, and a thin signal runs along the top while a page loads.
   - Switching themes opens the new theme as a circle from the button.
   - Anyone whose device asks for less motion gets the same page with no animation.
+
+## 9. Launch checks (version 2.10)
+
+Checked before going live:
+- **Access:** students can't open each other's resumes or applications. Employers only see their own applicants. Only admins can use admin tools. All of this is covered by automated tests.
+- **Live-site settings:**
+  - Visitors on `http://` are sent to `https://`.
+  - Pages and scripts are compressed.
+  - Each visit re-checks scripts and styles, so a new version is never mixed with old files.
+  - On Heroku the router is trusted automatically, so every visitor gets their own limits.
+- **Sign-in limits:** 10 wrong passwords per account per network in 15 minutes, with correct sign-ins never counted. A whole campus on one Wi-Fi network isn't locked out together.
+- **Uploads:** Word files that would unzip to a huge size are refused. Only the first 10 PDF pages are read, and reading stops after 20 seconds.
+- **Job imports:**
+  - The same job from two sources (for example Stripe's Greenhouse board and The Muse) shows once, from the company's own board.
+  - Jobs no feed has listed for 30 days close.
+  - A connection the job site refuses 3 times in a row (wrong board name or key) pauses itself.
+  - Board name boxes accept a pasted link.
+- **Student filter:** recruiters who hire students ("Early Career Recruiter") and postdoc or medical fellowships are left out. Associate Product Manager-style new-grad programs are included.
+- **Email:** a failed send waits 1, 5, 15, then 60 minutes before trying again. Emails use the new look.
+- **Search and sharing:**
+  - `robots.txt` keeps private pages out of search engines.
+  - `sitemap.xml` lists open jobs.
+  - Shared links show a preview image.
+- **Accessibility:** an automated scan of visitor, student, employer and admin pages in both themes found no problems.
 

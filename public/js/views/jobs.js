@@ -43,7 +43,7 @@ export async function jobSearch(ctx) {
     </form>
     <div class="results-meta" aria-live="polite"><span id="resultCount">Searching…</span></div>
     <div class="split">
-      <div><div class="job-list" id="jobList"></div><div class="pager" id="pager"></div></div>
+      <div><h2 class="sr-only">Search results</h2><div class="job-list" id="jobList"></div><div class="pager" id="pager"></div></div>
       <aside class="detail-pane" id="detail" aria-label="Job details"></aside>
     </div>
   </div>`;

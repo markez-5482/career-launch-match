@@ -18,13 +18,51 @@ export function detectType(buf) {
   return null;
 }
 
+const MAX_UNZIPPED_BYTES = 40 * 1024 * 1024; // a real resume unzips to well under 5 MB
+const PARSE_TIME_LIMIT_MS = 20_000;
+const PDF_PAGES = 10; // resumes are 1–3 pages; reading more only costs time
+
+/**
+ * How big a .docx gets once unzipped, from the zip's own table of contents (without unzipping).
+ * Returns Infinity when the table is missing or says "very large", so "zip bombs" are refused.
+ */
+export function unzippedSize(buf) {
+  const start = Math.max(0, buf.length - 65_557);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= start; i--) { if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; } }
+  if (eocd < 0) return Infinity;
+  const entries = buf.readUInt16LE(eocd + 10);
+  let at = buf.readUInt32LE(eocd + 16);
+  let total = 0;
+  for (let n = 0; n < entries; n++) {
+    if (at + 46 > buf.length || buf.readUInt32LE(at) !== 0x02014b50) return Infinity;
+    const size = buf.readUInt32LE(at + 24);
+    if (size === 0xffffffff) return Infinity; // ZIP64: far bigger than any resume
+    total += size;
+    at += 46 + buf.readUInt16LE(at + 28) + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32);
+  }
+  return total;
+}
+
+const withTimeLimit = (promise, onTimeout) => {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => { timer = setTimeout(() => { onTimeout?.(); reject(new Error('Reading the file took too long.')); }, PARSE_TIME_LIMIT_MS); }),
+  ]);
+};
+
+/** Text from a resume. Unreadable, oversized-when-unzipped or very slow files give '' (the file is still saved). */
 export async function extractText(buf, type) {
   try {
     if (type.ext === 'pdf') {
       const parser = new PDFParse({ data: new Uint8Array(buf) });
-      try { return (await parser.getText()).text || ''; } finally { await parser.destroy(); }
+      try {
+        return (await withTimeLimit(parser.getText({ first: PDF_PAGES }), () => parser.destroy().catch(() => {}))).text || '';
+      } finally { await parser.destroy().catch(() => {}); }
     }
-    const { value } = await mammoth.extractRawText({ buffer: buf });
+    if (unzippedSize(buf) > MAX_UNZIPPED_BYTES) return '';
+    const { value } = await withTimeLimit(mammoth.extractRawText({ buffer: buf }));
     return value || '';
   } catch {
     return '';

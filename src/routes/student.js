@@ -266,7 +266,7 @@ export function studentRoutes(db = pool) {
   const appSelect = `select a.*, j.status as job_status, j.closes_at as job_closes_at, j.apply_url as job_apply_url, r.label as resume_label
                        from applications a left join jobs j on j.id = a.job_id left join resumes r on r.id = a.resume_id`;
   const appOut = (a) => ({
-    id: a.id, jobId: a.job_id, title: a.title, companyName: a.company_name, locationLabel: a.location_label, link: a.link || a.job_apply_url || null,
+    id: a.id, jobId: a.job_id, title: a.title, companyName: a.company_name, locationLabel: a.location_label, link: safeUrl(a.link) || safeUrl(a.job_apply_url) || null,
     status: a.status, appliedAt: a.applied_at, nextActionOn: a.next_action_on, nextActionNote: a.next_action_note, notes: a.notes,
     resumeId: a.resume_id, resumeLabel: a.resume_label, viaPlatform: a.via_platform, coverNote: a.cover_note, employerStatus: a.employer_status,
     jobStatus: a.job_status, jobClosesAt: a.job_closes_at, createdAt: a.created_at, updatedAt: a.updated_at,
