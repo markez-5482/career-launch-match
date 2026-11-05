@@ -16,7 +16,7 @@ Open your **Ubuntu** terminal and run these, one line at a time. If the zip is s
 ```bash
 sudo apt update && sudo apt install -y unzip
 cd ~
-unzip -o /mnt/c/Users/YOUR-WINDOWS-NAME/Downloads/career-launch-match-v13.zip
+unzip -o /mnt/c/Users/YOUR-WINDOWS-NAME/Downloads/career-launch-match-v14.zip
 cd ~/career-launch-match
 bash install.sh
 ```
@@ -118,19 +118,19 @@ Open **http://localhost:3000** in any browser, including your Windows browser. P
 
 ### Updating to a new version
 Your data is kept: accounts, jobs and saved API keys live in PostgreSQL, not in the folder.
-1. Download the new zip from the chat to your Windows computer (for example `career-launch-match-v13.zip`).
-2. In Ubuntu, copy it over from your Windows user folder (this finds your Windows user name and checks Downloads, Desktop and OneDrive). Change `v13` to the new version number:
+1. Download the new zip from the chat to your Windows computer (for example `career-launch-match-v14.zip`).
+2. In Ubuntu, copy it over from your Windows user folder (this finds your Windows user name and checks Downloads, Desktop and OneDrive). Change `v14` to the new version number:
 ```bash
 WIN="$(wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')")"
-Z="$(find "$WIN" -maxdepth 3 -iname 'career-launch-match-v13*.zip' 2>/dev/null | head -1)"
+Z="$(find "$WIN" -maxdepth 3 -iname 'career-launch-match-v14*.zip' 2>/dev/null | head -1)"
 echo "Found: $Z"
-cp "$Z" ~/career-launch-match-v13.zip
+cp "$Z" ~/career-launch-match-v14.zip
 ```
    (Or drag it in: run `cd ~ && explorer.exe .` and drag the zip into the window that opens.)
 3. Unzip it and check the version:
 ```bash
 cd ~
-unzip -o career-launch-match-v13.zip
+unzip -o career-launch-match-v14.zip
 cd ~/career-launch-match
 grep '"version"' package.json
 ```
@@ -292,6 +292,34 @@ gh repo create career-launch-match --private --source . --push
 
 Heroku deploys it automatically.
 
+## 6b. Going live on Render (instead of Heroku)
+
+The included `render.yaml` (a Render "Blueprint") creates the website and its database in one step.
+
+**What it costs:** about $13/month: the Starter web service ($7, always on) plus the smallest paid Postgres (about $6). Render shows the exact total before you confirm. Don't use the free plan: free databases are deleted after 30 days.
+
+1. **Push this version to GitHub:** `git add . && git commit -m "Render" && git push`.
+2. **Create a Render account** at render.com. Sign up with GitHub so Render can see your private repository, and add a payment card under **Billing**.
+3. **Create the site from the Blueprint:** go to **New → Blueprint**, pick `career-launch-match`, then click **Apply**. Render creates:
+   - the website `career-launch-match` (U.S. East, always on)
+   - the database `clm-db` (private to your website)
+   - the settings: `NODE_ENV`, `TRUST_PROXY`, `DATABASE_URL`, `DATABASE_SSL`, and a random `CLM_SECRET_KEY`
+
+   The first deploy takes about 5 minutes. Before the site starts, it builds the tables and loads ZIP codes and skills.
+4. **Save your secret key:** open the website's **Environment** tab and copy `CLM_SECRET_KEY` into a password manager. Saved API keys can't be read without it.
+5. **Check it:** open the address Render shows (`https://career-launch-match.onrender.com` or similar), then add `/healthz`. It should say `{"ok":true}`. In **Logs**, lines starting with ⚠ name a missing setting.
+6. **Make your admin account:** on the website's **Shell** tab, run `npm run create-admin -- you@yourschool.edu "Your Name"` and choose a password.
+7. **Turn on job imports:** sign in, then go to **API connections**:
+   1. **USAJOBS:** enter your key and email, then **Save → Turn on**.
+   2. **The Muse:** **Turn on**.
+   3. Add your Greenhouse boards, like `stripe`, `duolingo` and `coinbase`.
+8. **Your domain:**
+   1. Go to **Settings → Custom Domains**, add `www.yourdomain.me` and `yourdomain.me`, and copy the DNS records Render shows into Namecheap's **Advanced DNS**. Render adds free HTTPS by itself.
+   2. Under **Environment**, add `PUBLIC_URL` = `https://www.yourdomain.me`. Visitors on the onrender.com address are then sent to your domain.
+9. **Email (Resend):** under **Environment**, add the same `SMTP_…` and `MAIL_FROM` settings listed in section 6, step E.
+
+Every `git push` updates the live site automatically.
+
 ## 7. How the code is organized
 
 ```
@@ -311,6 +339,8 @@ public/                      the website (HTML, CSS, JavaScript modules; no buil
   fonts/                     Archivo (self-hosted, SIL Open Font License in OFL.txt)
 test/                        unit + integration tests
 docs/ARCHITECTURE.md         database design and how data flows
+render.yaml                  one-step setup on Render (Blueprint)
+Procfile                     setup on Heroku
 ```
 
 ### Add another job API (e.g. Adzuna)

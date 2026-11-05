@@ -1,0 +1,34 @@
+# Render Blueprint: creates the website and its database in one step.
+# In Render: New → Blueprint → pick this GitHub repository → Apply.
+services:
+  - type: web
+    name: career-launch-match
+    runtime: node
+    region: virginia            # U.S. East; the database must be in the same region
+    plan: starter               # always on ($7/month); the free plan sleeps
+    buildCommand: npm ci
+    preDeployCommand: npm run migrate && npm run seed   # database updates + ZIP codes and skills, on every deploy
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit   # every push to GitHub updates the site
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_SSL
+        value: "false"          # the private connection inside Render doesn't use SSL
+      - key: DATABASE_URL
+        fromDatabase:
+          name: clm-db
+          property: connectionString
+      - key: CLM_SECRET_KEY
+        generateValue: true     # Render makes a random key once; copy it somewhere safe
+databases:
+  - name: clm-db
+    region: virginia
+    plan: basic-256mb
+    databaseName: career_launch_match
+    user: clm
+    postgresMajorVersion: "17"
+    ipAllowList: []             # only the website (inside Render) can reach the database

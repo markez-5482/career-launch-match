@@ -1,14 +1,16 @@
 // Encrypts API keys before they are stored in the database (AES-256-GCM).
 // The encryption key lives only in the CLM_SECRET_KEY environment variable, never in the database.
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'node:crypto';
 import { config } from '../config.js';
 
 function key() {
   const raw = config.secretKey;
   if (!raw) throw new Error('CLM_SECRET_KEY is not set. Run `npm run setup` to create one.');
   const buf = Buffer.from(raw, 'base64');
-  if (buf.length !== 32) throw new Error('CLM_SECRET_KEY must be 32 bytes, base64-encoded. Run `npm run setup` to create one.');
-  return buf;
+  if (buf.length === 32) return buf;
+  // A long random value in another format (e.g. one a host generated) is turned into a 32-byte key
+  if (raw.length >= 32) return createHash('sha256').update(raw).digest();
+  throw new Error('CLM_SECRET_KEY must be 32 bytes, base64-encoded. Run `npm run setup` to create one.');
 }
 
 export function encryptSecret(value) {

@@ -20,7 +20,8 @@ export const config = {
   isProd: env.NODE_ENV === 'production',
   isTest: env.NODE_ENV === 'test',
   port: int(env.PORT, 3000),
-  publicUrl: (env.PUBLIC_URL || `http://localhost:${int(env.PORT, 3000)}`).replace(/\/+$/, ''),
+  // The site's public address. Render provides its own (RENDER_EXTERNAL_URL) until you add a domain.
+  publicUrl: (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || `http://localhost:${int(env.PORT, 3000)}`).replace(/\/+$/, ''),
   databaseUrl: env.DATABASE_URL || 'postgres://clm:clm@localhost:5432/career_launch_match',
   // Hosted databases (Heroku, Render, DigitalOcean) need an encrypted connection.
   // DATABASE_SSL=true/false forces it; by default it's on in production when the database isn't on this machine.
@@ -50,5 +51,7 @@ export const config = {
   // Allow business feed URLs on private networks (only for local testing)
   allowPrivateFeedUrls: bool(env.ALLOW_PRIVATE_FEED_URLS, false),
   // Behind a host's router (Heroku sets DYNO) the visitor's real address and https come from forwarded headers
-  trustProxy: bool(env.TRUST_PROXY, !!env.DYNO),
+  trustProxy: bool(env.TRUST_PROXY, !!(env.DYNO || env.RENDER)),
+  // Send http visitors to https. Render does this itself; Heroku needs the site to do it.
+  forceHttps: bool(env.FORCE_HTTPS, !!env.DYNO),
 };

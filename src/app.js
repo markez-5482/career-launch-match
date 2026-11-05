@@ -20,7 +20,7 @@ export function createApp({ db = defaultPool, fetchImpl } = {}) {
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy ? 1 : false);
   // Live site: always use https (the host's router tells us how the visitor connected)
-  if (config.isProd && config.trustProxy) {
+  if (config.isProd && config.trustProxy && config.forceHttps) {
     app.use((req, res, next) => {
       if (req.secure || req.path === '/healthz') return next();
       if (req.method === 'GET' || req.method === 'HEAD') return res.redirect(301, `https://${req.get('host')}${req.originalUrl}`);
