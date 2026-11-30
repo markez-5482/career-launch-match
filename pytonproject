@@ -1,0 +1,191 @@
+class Node:
+    def __init__(self, student_id, student_name, course_name):
+        self.student_id = student_id
+        self.student_name = student_name
+        self.course_name = course_name
+        self.next = None
+
+
+class StudentLinkedList:
+    def __init__(self):
+        self.head = None
+
+    def is_empty(self):
+        return self.head is None
+
+    def count(self):
+        total = 0
+        current = self.head
+        while current:
+            total = total + 1
+            current = current.next
+        return total
+
+    def get_node(self, position):
+        current = self.head
+        for i in range(position - 1):
+            current = current.next
+        return current
+
+    def display(self):
+        if self.is_empty():
+            print("No students registered.")
+        current = self.head
+        position = 1
+        while current:
+            print(f"{position}. {current.student_id}, {current.student_name}, {current.course_name}")
+            current = current.next
+            position = position + 1
+
+    def search(self, student_id):
+        current = self.head
+        while current:
+            if current.student_id == student_id:
+                return current
+            current = current.next
+        return None
+
+    def insert_beginning(self, student_id, name, course):
+        new_node = Node(student_id, name, course)
+        new_node.next = self.head
+        self.head = new_node
+        print("Student registered.")
+
+    def insert_end(self, student_id, name, course):
+        self.insert_at_position(self.count() + 1, student_id, name, course)
+
+    def insert_at_position(self, position, student_id, name, course):
+        if position < 1 or position > self.count() + 1:
+            print("Invalid position.")
+        elif position == 1:
+            self.insert_beginning(student_id, name, course)
+        else:
+            new_node = Node(student_id, name, course)
+            before = self.get_node(position - 1)
+            new_node.next = before.next
+            before.next = new_node
+            print("Student registered.")
+
+    def delete_first(self):
+        if self.is_empty():
+            print("List is empty.")
+        else:
+            print("Deleted", self.head.student_name)
+            self.head = self.head.next
+
+    def delete_last(self):
+        if self.is_empty():
+            print("List is empty.")
+        else:
+            self.delete_at_position(self.count())
+
+    def delete_at_position(self, position):
+        if position < 1 or position > self.count():
+            print("Invalid position.")
+        elif position == 1:
+            self.delete_first()
+        else:
+            before = self.get_node(position - 1)
+            print("Deleted", before.next.student_name)
+            before.next = before.next.next
+
+    def delete_by_id(self, student_id):
+        current = self.head
+        position = 1
+        while current:
+            if current.student_id == student_id:
+                self.delete_at_position(position)
+                return
+            current = current.next
+            position = position + 1
+        print("Student not found.")
+
+    def move_student(self, from_pos, to_pos):
+        if from_pos < 1 or from_pos > self.count() or to_pos < 1 or to_pos > self.count():
+            print("Invalid position.")
+            return
+        # take the student out
+        if from_pos == 1:
+            moving = self.head
+            self.head = moving.next
+        else:
+            before = self.get_node(from_pos - 1)
+            moving = before.next
+            before.next = moving.next
+        # put the same student back in at the new position
+        if to_pos == 1:
+            moving.next = self.head
+            self.head = moving
+        else:
+            before = self.get_node(to_pos - 1)
+            moving.next = before.next
+            before.next = moving
+        print("Student moved.")
+
+
+students = StudentLinkedList()
+
+while True:
+    print("\n===== STUDENT REGISTRATION SYSTEM =====")
+    print("1. Register Student (Beginning)")
+    print("2. Register Student (End)")
+    print("3. Register Student (Specific Position)")
+    print("4. Delete Student (Beginning)")
+    print("5. Delete Student (End)")
+    print("6. Delete Student (Specific Position)")
+    print("7. Search Student by ID")
+    print("8. Display All Students")
+    print("9. Count Students")
+    print("10. Move Student")
+    print("11. Delete Student by ID")
+    print("12. Display Student at Position")
+    print("13. Exit")
+    choice = input("Enter your choice: ")
+
+    try:
+        if choice == "1" or choice == "2" or choice == "3":
+            student_id = input("Student ID: ")
+            if students.search(student_id):
+                print("This Student ID is already registered.")
+            else:
+                name = input("Student name: ")
+                course = input("Course name: ")
+                if choice == "1":
+                    students.insert_beginning(student_id, name, course)
+                elif choice == "2":
+                    students.insert_end(student_id, name, course)
+                else:
+                    students.insert_at_position(int(input("Position: ")), student_id, name, course)
+        elif choice == "4":
+            students.delete_first()
+        elif choice == "5":
+            students.delete_last()
+        elif choice == "6":
+            students.delete_at_position(int(input("Position: ")))
+        elif choice == "7":
+            student = students.search(input("Student ID: "))
+            if student:
+                print(f"{student.student_id}, {student.student_name}, {student.course_name}")
+            else:
+                print("Student not found.")
+        elif choice == "8":
+            students.display()
+        elif choice == "9":
+            print("Total students:", students.count())
+        elif choice == "10":
+            students.move_student(int(input("From position: ")), int(input("To position: ")))
+        elif choice == "11":
+            students.delete_by_id(input("Student ID: "))
+        elif choice == "12":
+            position = int(input("Position: "))
+            if position < 1 or position > students.count():
+                print("Invalid position.")
+            else:
+                student = students.get_node(position)
+                print(f"{student.student_id}, {student.student_name}, {student.course_name}")
+        elif choice == "13":
+            break
+        else:
+            print("Invalid choice.")
+    except ValueError:
+        print("Please enter a number.")
