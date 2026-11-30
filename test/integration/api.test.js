@@ -115,7 +115,9 @@ test('student: sign up, build profile, search nearby jobs with scores', async ()
   assert.equal(near.data.origin.zip, '30332');
   const titles = near.data.jobs.map((j) => j.title);
   assert.ok(titles.includes('Junior Data Analyst'), titles.join(', '));
-  assert.ok(titles.includes('UX Design Intern'), 'remote jobs are included');
+  assert.ok(!titles.includes('UX Design Intern'), 'remote jobs based elsewhere are not mixed into a ZIP search');
+  assert.ok(near.data.remoteCount >= 1, 'they are counted so the page can offer them');
+  assert.equal(near.data.origin.radius, 25, 'the profile distance is used');
   assert.ok(!titles.includes('Financial Analyst Intern'), 'Chicago is outside 25 miles');
   assert.equal(near.data.jobs[0].title, 'Junior Data Analyst', 'best match first');
   // 4 of the job's 6 skills (27/40) + interest 20 + type 15 + location 15 + major 10 = 87
@@ -124,7 +126,7 @@ test('student: sign up, build profile, search nearby jobs with scores', async ()
   assert.ok(near.data.jobs[0].distanceMiles <= 5);
 
   const wide = await c.get('/api/jobs?zip=60601&radius=50&type=internship');
-  assert.deepEqual(wide.data.jobs.map((j) => j.title).sort(), ['Financial Analyst Intern', 'UX Design Intern']);
+  assert.deepEqual(wide.data.jobs.map((j) => j.title).sort(), ['Financial Analyst Intern'], 'only jobs inside 50 miles of Chicago');
   const kw = await c.get('/api/jobs?q=tableau&workplace=onsite');
   assert.equal(kw.data.jobs.length, 1);
   const anon = await client(app.base).get('/api/jobs?q=intern');
@@ -136,6 +138,66 @@ test('student: sign up, build profile, search nearby jobs with scores', async ()
   assert.equal(detail.data.match.parts.find((p) => p.key === 'skills').points, Math.round((40 * have) / detail.data.skills.length));
   assert.equal(detail.data.match.parts.length, 5);
   assert.ok(detail.data.eligibilityReason);
+
+  const remoteOnly = await c.get('/api/jobs?workplace=remote');
+  assert.ok(remoteOnly.data.jobs.some((j) => j.title === 'UX Design Intern'), '"Remote only" lists remote jobs');
+  assert.ok(remoteOnly.data.jobs.every((j) => j.workplace === 'remote'));
+  assert.equal(remoteOnly.data.workplace, 'remote');
+  assert.equal((await c.put('/api/me/profile', { fullName: 'Maya Torres', zip: '30332', radiusMiles: 75 })).data.radiusMiles, 75, 'any distance from 1 to 500 miles');
+  assert.equal((await c.put('/api/me/profile', { fullName: 'Maya Torres', zip: '30332', radiusMiles: 600 })).status, 400);
+});
+
+test('distance search: only jobs inside the radius, 100 miles by default, clear answers for unknown ZIP codes', async () => {
+  // Shapes the importers really save: a Muse job listed "Phoenix, AZ; Flexible / Remote" (remote, based in Phoenix),
+  // a remote job only for Arizona residents, an on-site Phoenix job, and a remote job based in Raleigh.
+  const mk = async (title, workplace, label, lat, lng, state) => {
+    const { rows: [j] } = await pool.query(`insert into jobs (source, company_name, title, job_type, eligibility_reason, workplace, status, posted_at)
+      values ('custom_json', 'Desert Co', $1, 'internship', 'Internship or co-op role', $2, 'open', now()) returning id`, [title, workplace]);
+    await pool.query('insert into job_locations (job_id, label, state, lat, lng) values ($1, $2, $3, $4, $5)', [j.id, label, state, lat, lng]);
+    return j.id;
+  };
+  const phxRemote = await mk('Phoenix Flexible Intern', 'remote', 'Phoenix, AZ', 33.4484, -112.074, 'AZ');
+  await mk('Arizona Residents Remote Intern', 'remote', 'Remote - Arizona', null, null, 'AZ');
+  await mk('Phoenix On-site Intern', 'onsite', 'Phoenix, AZ', 33.4484, -112.074, 'AZ');
+  const raleighRemote = await mk('Raleigh-based Remote Intern', 'remote', 'Raleigh, NC', 35.7796, -78.6382, 'NC');
+
+  const anon = client(app.base);
+  const wf = await anon.get('/api/jobs?zip=27587&pageSize=50'); // Wake Forest, NC
+  assert.equal(wf.status, 200);
+  assert.equal(wf.data.origin.city, 'Wake Forest');
+  assert.equal(wf.data.origin.radius, 100, '100 miles by default');
+  const titles = wf.data.jobs.map((j) => j.title);
+  assert.ok(!titles.some((t) => /Phoenix|Arizona/.test(t)), `no Arizona jobs near Wake Forest: ${titles.join(', ')}`);
+  assert.ok(titles.includes('Raleigh-based Remote Intern'), 'a remote job based nearby is listed');
+  assert.ok(wf.data.jobs.every((j) => j.distanceMiles != null && j.distanceMiles <= 100), 'every job is inside the radius');
+  assert.ok(wf.data.remoteCount >= 2, 'remote jobs based elsewhere are counted');
+
+  const narrow = await anon.get('/api/jobs?zip=27587&radius=10');
+  assert.equal(narrow.data.origin.radius, 10);
+  assert.ok(narrow.data.jobs.every((j) => j.distanceMiles <= 10));
+  assert.equal((await anon.get('/api/jobs?zip=27587&radius=75')).data.origin.radius, 75, 'any distance can be typed');
+
+  const ncRemote = (await anon.get('/api/jobs?zip=27587&workplace=remote&pageSize=50')).data.jobs.map((j) => j.title);
+  assert.ok(ncRemote.includes('Phoenix Flexible Intern'), 'work-from-anywhere jobs are under Remote only');
+  assert.ok(!ncRemote.includes('Arizona Residents Remote Intern'), 'remote jobs only for another state are left out');
+  const azRemote = (await anon.get('/api/jobs?zip=85001&workplace=remote&pageSize=50')).data.jobs.map((j) => j.title);
+  assert.ok(azRemote.includes('Arizona Residents Remote Intern'), 'and shown to students in that state');
+
+  assert.equal((await anon.get('/api/jobs?zip=27587&radius=12.5')).data.origin.radius, 13, 'a decimal distance is rounded');
+  assert.equal((await anon.get('/api/jobs?zip=27587&radius=900')).data.origin.radius, 500, 'too far becomes the 500-mile limit');
+  const lastPage = await anon.get('/api/jobs?zip=27587&page=50');
+  assert.equal(lastPage.data.page, 1, 'a page past the end shows the last page');
+  assert.ok(lastPage.data.jobs.length > 0);
+  assert.equal((await anon.get('/api/jobs?q=intern%00')).status, 200, 'a hidden null character no longer breaks search');
+
+  const bad = await anon.get('/api/jobs?zip=00000');
+  assert.equal(bad.status, 400, 'an unknown ZIP no longer turns the distance limit off');
+  assert.match(bad.data.fields.zip, /don’t recognize the ZIP code 00000/);
+
+  const d = await anon.get(`/api/jobs/${raleighRemote}?zip=27587`);
+  assert.ok(d.data.distanceMiles > 5 && d.data.distanceMiles < 25, 'details measure from the ZIP that was searched');
+  assert.equal((await anon.get(`/api/jobs/${phxRemote}?zip=bogus`)).status, 200, 'a bad ZIP in the details link is ignored');
+  await pool.query(`delete from jobs where company_name = 'Desert Co'`);
 });
 
 test('resumes: upload PDF, suggested skills, apply them, reject bad files, privacy', async () => {

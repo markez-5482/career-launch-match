@@ -8,6 +8,7 @@ import { describeConnectors } from '../connectors/index.js';
 import { prepareJob, upsertJob, replaceJobDetails } from '../services/jobStore.js';
 import { previewConnection } from '../services/importer.js';
 import { connectionInput, validateConfig, serializeConnection, previewSecret, secretForSave } from '../services/connections.js';
+import { toDateInZone } from '../lib/text.js';
 import { readResumeFile } from '../services/resumes.js';
 import { notify } from '../services/notifications.js';
 import { safeUrl } from '../lib/text.js';
@@ -88,7 +89,7 @@ export function employerRoutes(db = pool, { fetchImpl } = {}) {
     res.json({
       id: j.id, title: j.title, jobType: j.job_type, workplace: j.workplace, zip: j.zip || '', category: j.category, description: j.description,
       payMin: j.pay_min, payMax: j.pay_max, payPeriod: j.pay_period, applyMethod: j.apply_method, applyUrl: safeUrl(j.apply_url),
-      closesOn: j.closes_at ? new Date(j.closes_at).toISOString().slice(0, 10) : '', status: j.status,
+      closesOn: j.closes_at ? new Date(j.closes_at).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) : '', status: j.status, // the same calendar day it was saved as
     });
   });
 
@@ -102,7 +103,8 @@ export function employerRoutes(db = pool, { fetchImpl } = {}) {
       if (!b.applyUrl || !applyUrl) throw httpError(400, 'Add the link where students apply.', { fields: { applyUrl: 'Required for external applications' } });
     }
     if (b.payMin && b.payMax && b.payMax < b.payMin) throw httpError(400, 'Maximum pay should be at least the minimum.', { fields: { payMax: 'Too low' } });
-    const closesAt = b.closesOn ? new Date(`${b.closesOn}T23:59:00`) : null;
+    // Open until 11:59 pm Eastern on the closing day (the server's own clock is UTC), so it shows as that day in every U.S. time zone
+    const closesAt = b.closesOn ? toDateInZone(b.closesOn, 'America/New_York') : null;
     if (closesAt && closesAt < new Date()) throw httpError(400, 'The closing date has already passed.', { fields: { closesOn: 'In the past' } });
     const prepared = await prepareJob(db, {
       externalId: null, title: b.title, companyName: c.name, description: b.description, summary: null, applyUrl,

@@ -1,6 +1,6 @@
 {
   "name": "career-launch-match",
-  "version": "2.10.1",
+  "version": "2.11.0",
   "private": true,
   "description": "Career Launch Match: internships and early-career jobs for students, with saved resumes, application tracking, follow-up reminders, an employer portal and API job imports.",
   "type": "module",

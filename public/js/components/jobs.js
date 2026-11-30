@@ -8,7 +8,8 @@ import {
 } from '../ui.js';
 
 export function locationText(job) {
-  if (job.workplace === 'remote' && (!job.locations?.length || /remote/i.test(job.locations[0] || ''))) return 'Remote (U.S.)';
+  // Remote jobs just say "Remote" in lists; where the company is based shows once the posting is opened
+  if (job.workplace === 'remote') return 'Remote';
   const list = job.locations || [];
   const first = typeof list[0] === 'string' ? list[0] : list[0]?.label;
   if (!first) return job.workplace === 'remote' ? 'Remote' : 'Location not listed';
@@ -48,6 +49,18 @@ export function jobCard(job, { selected = false, compact = false } = {}) {
   </article>`;
 }
 
+// Where the job is, on the opened posting. Remote jobs lead with "Remote" and then say where the company is based.
+function detailLocation(job) {
+  const labels = (job.locations || []).map((l) => l.label);
+  if (job.workplace === 'remote') {
+    const based = labels.filter((l) => !/\b(remote|anywhere)\b/i.test(l));
+    if (based.length) return `<strong>Remote</strong> · based in ${esc(based.slice(0, 3).join(' · '))}${based.length > 3 ? ` + ${based.length - 3} more` : ''}`;
+    return `<strong>${esc(labels.find((l) => /remote/i.test(l)) || 'Remote')}</strong>`;
+  }
+  const text = labels.slice(0, 3).join(' · ') || WORKPLACE_LABEL[job.workplace];
+  return `${esc(text)}${labels.length > 3 ? ` + ${labels.length - 3} more` : ''}${job.distanceMiles != null ? ` · ${job.distanceMiles} miles from you` : ''}`;
+}
+
 function factorsHtml(match) {
   return `<div class="factors">${match.parts.map((f) => `<div class="factor">
     <div class="factor-top"><span>${esc(f.label)}</span><span>${f.points} / ${f.max}</span></div>
@@ -82,7 +95,7 @@ export function jobDetailHtml(job, { headingTag = 'h2', showBack = false } = {})
         ${showBack ? `<a href="/jobs" class="btn btn-link btn-sm" style="padding-left:0;margin-bottom:6px">${icon('back')}All jobs</a>` : ''}
         <${headingTag} tabindex="-1">${esc(job.title)}</${headingTag}>
         <p class="job-org" style="font-size:.95rem">${esc(job.companyName)}${job.company?.website ? ` · <a href="${esc(job.company.website)}" target="_blank" rel="noopener">Website</a>` : ''}</p>
-        <p class="job-org">${icon('pin')} ${esc(job.locations.map((l) => l.label).slice(0, 3).join(' · ') || WORKPLACE_LABEL[job.workplace])}${job.locations.length > 3 ? ` + ${job.locations.length - 3} more` : ''}${job.distanceMiles != null && job.workplace !== 'remote' ? ` · ${job.distanceMiles} miles from you` : ''}</p>
+        <p class="job-org">${icon('pin')} ${detailLocation(job)}</p>
         <div class="jd-actions">
           ${applyButton(job)}
           ${isStudent ? `<button type="button" class="btn btn-outline${job.saved ? ' is-on' : ''}" data-save="${job.id}" aria-pressed="${!!job.saved}">${icon('bookmark')}${job.saved ? 'Saved' : 'Save'}</button>` : ''}
@@ -266,5 +279,7 @@ export function bindJobActions(root, { getJob, onChange }) {
   });
 }
 
-export const resultsSummary = (r) => `${plural(r.total, 'job', 'jobs')}${r.origin ? ` within ${r.origin.radius} miles of ${r.origin.city}, ${r.origin.state} (${r.origin.zip})` : ''}`;
+export const resultsSummary = (r) => (r.workplace === 'remote'
+  ? `${plural(r.total, 'remote job', 'remote jobs')} you can do from anywhere`
+  : `${plural(r.total, 'job', 'jobs')}${r.origin ? ` within ${r.origin.radius} miles of ${r.origin.city}, ${r.origin.state} (${r.origin.zip})` : ''}`);
 export { refreshMe };

@@ -2,7 +2,7 @@
 // You tell it where the list of jobs is in the response and which field holds what.
 import { z } from 'zod';
 import { safeFetchJson } from '../security/safeFetch.js';
-import { htmlToText, firstSentences, safeUrl, toDate, cleanString } from '../lib/text.js';
+import { htmlToText, firstSentences, safeUrl, toDate, toDateInZone, cleanString } from '../lib/text.js';
 import { parseLocationText } from '../lib/geo.js';
 import { inferCategory } from '../lib/categories.js';
 
@@ -78,7 +78,7 @@ export const customJson = {
       summary: firstSentences(description, 300),
       applyUrl: safeUrl(get('applyUrl')),
       postedAt: toDate(get('postedAt')),
-      closesAt: toDate(get('closesAt')),
+      closesAt: toDateInZone(get('closesAt'), 'America/New_York'), // a date alone means 11:59 pm Eastern that day
       locations: locations.filter((l) => !l.remote || locations.length === 1).map(({ remote: _r, ...l }) => l),
       workplace: remote ? 'remote' : /hybrid/i.test(locTexts.join(' ')) ? 'hybrid' : 'onsite',
       payMin: Number(get('payMin')) > 0 ? Number(get('payMin')) : null,

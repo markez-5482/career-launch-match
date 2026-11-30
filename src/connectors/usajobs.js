@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { safeFetchJson } from '../security/safeFetch.js';
 import { config as appConfig } from '../config.js';
-import { htmlToText, firstSentences, safeUrl, toDate, cleanString } from '../lib/text.js';
+import { htmlToText, firstSentences, safeUrl, toDateInZone, cleanString } from '../lib/text.js';
 import { stateCode } from '../lib/geo.js';
 import { categoryFromSeries, inferCategory } from '../lib/categories.js';
 
@@ -142,8 +142,8 @@ export const usajobs = {
       description: sections.join('\n\n'),
       summary: firstSentences(jobSummary || htmlToText(d.QualificationSummary || ''), 300),
       applyUrl: safeUrl(d.PositionURI) || safeUrl((d.ApplyURI || [])[0]),
-      postedAt: toDate(d.PublicationStartDate),
-      closesAt: toDate(d.ApplicationCloseDate),
+      postedAt: toDateInZone(d.PublicationStartDate, 'America/New_York'), // USAJOBS times are Eastern
+      closesAt: toDateInZone(d.ApplicationCloseDate, 'America/New_York'),
       locations: locs.filter((l) => !l.remote || locs.length === 1).map(({ remote: _r, ...l }) => l),
       workplace: remote ? 'remote' : telework ? 'hybrid' : 'onsite',
       payMin, payMax, payPeriod: unpaid ? 'unpaid' : payMin || payMax ? periodMap[pay.RateIntervalCode] || null : null,

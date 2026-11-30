@@ -45,9 +45,9 @@ export async function profilePage(ctx) {
           <h3 style="font-size:1rem">Where and what kind of work</h3>
           <div class="form-grid">
             <label class="field"><span>Home ZIP code</span><input name="zip" value="${esc(p.zip)}" inputmode="numeric" maxlength="5" placeholder="e.g. 30303"><span class="hint" id="zipHint">${esc(p.zipLabel || 'We use this to find jobs near you.')}</span></label>
-            <label class="field"><span>How far will you travel?</span><select name="radiusMiles">${meta.radiusOptions.map((r) => `<option value="${r}" ${r === p.radiusMiles ? 'selected' : ''}>Within ${r} miles</option>`).join('')}</select></label>
+            <label class="field"><span>How far will you travel?</span><select name="radiusMiles">${[...new Set([...meta.radiusOptions, p.radiusMiles])].sort((a, b) => a - b).map((r) => `<option value="${r}" ${r === p.radiusMiles ? 'selected' : ''}>Within ${r} miles</option>`).join('')}</select></label>
           </div>
-          <label class="check"><input type="checkbox" name="openToRemote" ${p.openToRemote ? 'checked' : ''}><span>Include remote jobs</span></label>
+          <label class="check"><input type="checkbox" name="openToRemote" ${p.openToRemote ? 'checked' : ''}><span>I’m open to remote jobs</span></label>
           <fieldset class="chip-group"><legend>I’m looking for</legend><div class="chip-options">
             <label class="chip-check"><input type="checkbox" name="jobTypes" value="internship" ${p.jobTypes.includes('internship') ? 'checked' : ''}><span>Internships & co-ops</span></label>
             <label class="chip-check"><input type="checkbox" name="jobTypes" value="entry_level" ${p.jobTypes.includes('entry_level') ? 'checked' : ''}><span>Entry-level jobs</span></label>

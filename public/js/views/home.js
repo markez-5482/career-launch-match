@@ -167,7 +167,9 @@ export async function landing() {
       el.closest('.float-card').hidden = false;
       countUp(el, n, 1200);
     }
-    const r = await api.get(`/jobs${qs({ sort: 'newest', pageSize: 6, zip: lastZip(), radius: lastZip() ? 100 : '' })}`);
+    // Newest jobs near the last ZIP searched; if there are none nearby (or that ZIP isn't valid), the newest anywhere
+    let r = lastZip() ? await api.get(`/jobs${qs({ sort: 'newest', pageSize: 6, zip: lastZip() })}`).catch(() => null) : null;
+    if (!r?.jobs.length) r = await api.get(`/jobs${qs({ sort: 'newest', pageSize: 6 })}`);
     const box = main.querySelector('#freshJobs');
     box.innerHTML = r.jobs.length ? r.jobs.map((j) => jobCard(j, { compact: true })).join('') : emptyState({ iconName: 'briefcase', title: 'New listings are on the way', text: 'Check back soon.' });
     stagger(box, { every: 3 });
@@ -241,7 +243,12 @@ export async function studentHome(ctx) {
 
   const top = main.querySelector('#topJobs');
   if (!matches.jobs.length) {
-    top.innerHTML = emptyState({ iconName: 'pin', title: 'No matches near you yet', text: profile?.zip ? 'Try a wider search distance on your profile, or include remote jobs.' : 'Add your ZIP code to see jobs near you.', actions: '<a class="btn btn-primary" href="/profile">Update profile</a>' });
+    const o = matches.origin;
+    top.innerHTML = emptyState({
+      iconName: 'pin', title: o ? 'No results found within this area' : 'No matches yet',
+      text: o ? `No student-eligible jobs within ${o.radius} miles of ${esc(o.city)}, ${esc(o.state)} right now. Choose a longer distance on your profile, or look at remote jobs.` : 'Add your ZIP code to see jobs near you.',
+      actions: `<a class="btn btn-primary" href="/profile">Update profile</a>${o && matches.remoteCount ? `<a class="btn btn-outline" href="/jobs?workplace=remote">See ${esc(plural(matches.remoteCount, 'remote job', 'remote jobs'))}</a>` : ''}`,
+    });
   } else {
     if (!matches.jobs[0].match?.personalized) main.querySelector('#topSub').textContent = 'Add skills or upload a resume to personalize these.';
     top.innerHTML = matches.jobs.map((j) => jobCard(j)).join('');

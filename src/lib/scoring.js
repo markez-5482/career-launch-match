@@ -51,7 +51,7 @@ export function scoreJob(job, student) {
   if (profile.hasLocation || job.workplace === 'remote') {
     let points = 0;
     let detail;
-    const radius = profile.radiusMiles || 50;
+    const radius = profile.radiusMiles || 100;
     if (job.workplace === 'remote') {
       points = profile.openToRemote === false ? 6 : WEIGHTS.location;
       detail = profile.openToRemote === false ? "Remote role (you said you prefer in person)." : 'Remote, so it works from where you live.';

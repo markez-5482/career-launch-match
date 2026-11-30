@@ -80,3 +80,28 @@ export function toDate(v) {
   const d = typeof v === 'number' ? new Date(v) : new Date(String(v));
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+/**
+ * A date or date-time with no time zone, read as local time in `timeZone`.
+ * USAJOBS sends closing times like "2026-12-05T23:59:59.997" that mean 11:59 pm Eastern. Read as server time (UTC on
+ * Render), jobs closed about 5 hours early. A date alone ("2026-12-05") means the end of that day.
+ */
+export function toDateInZone(v, timeZone = 'America/New_York') {
+  if (v === null || v === undefined || v === '') return null;
+  const s = String(v).trim();
+  if (typeof v === 'number' || /(z|[+-]\d\d:?\d\d)$/i.test(s)) return toDate(v); // already says its time zone
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?)?$/);
+  if (!m) return toDate(v);
+  const [, y, mo, d, h, mi, se, ms] = m;
+  const day = new Date(Date.UTC(+y, +mo - 1, +d));
+  if (day.getUTCMonth() !== +mo - 1 || day.getUTCDate() !== +d) return null; // e.g. February 30
+  const dateOnly = h === undefined;
+  const wall = Date.UTC(+y, +mo - 1, +d, dateOnly ? 23 : +h, dateOnly ? 59 : +mi, dateOnly ? 59 : +(se || 0), dateOnly ? 0 : +(ms || '0').padEnd(3, '0'));
+  if (Number.isNaN(wall)) return null;
+  return new Date(wall - zoneOffsetMs(wall, timeZone));
+}
+function zoneOffsetMs(utcMs, timeZone) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(new Date(utcMs)).map((p) => [p.type, p.value]));
+  return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second) - Math.floor(utcMs / 1000) * 1000;
+}

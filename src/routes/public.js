@@ -4,7 +4,7 @@ import { pool } from '../db.js';
 import { parse, httpError, idOr404 } from '../http.js';
 import { CATEGORIES } from '../data/skills.js';
 import { getSkillCatalog } from '../services/catalog.js';
-import { searchJobs, getJob } from '../services/jobSearch.js';
+import { searchJobs, getJob, RADIUS_OPTIONS, DEFAULT_RADIUS, MAX_RADIUS } from '../services/jobSearch.js';
 
 const zip = z.string().trim().regex(/^\d{5}$/, 'Enter a 5-digit ZIP code');
 
@@ -17,7 +17,7 @@ export function publicRoutes(db = pool) {
     res.json({
       categories: CATEGORIES,
       skills: catalog.skills.map((s) => ({ id: s.id, name: s.name, category: s.category })),
-      radiusOptions: [10, 25, 50, 100, 250],
+      radiusOptions: RADIUS_OPTIONS, defaultRadius: DEFAULT_RADIUS, maxRadius: MAX_RADIUS,
       degreeLevels: [['high_school', 'High school'], ['associate', 'Associate'], ['bachelor', 'Bachelor’s'], ['master', 'Master’s'], ['doctoral', 'Doctoral'], ['bootcamp', 'Bootcamp / certificate'], ['other', 'Other']],
     });
   });
@@ -47,7 +47,8 @@ export function publicRoutes(db = pool) {
       // Filters come from the address bar and shared links, so anything unreadable falls back to the default
       q: z.string().trim().max(120).optional().default('').catch(''),
       zip: zip.optional().or(z.literal('')),
-      radius: z.coerce.number().int().refine((v) => [10, 25, 50, 100, 250].includes(v)).optional().catch(undefined),
+      // Any distance works: 12.5 rounds to 13, 0 becomes 1 and 900 becomes the 500-mile limit
+      radius: z.coerce.number().refine(Number.isFinite).transform((v) => Math.min(MAX_RADIUS, Math.max(1, Math.round(v)))).optional().catch(undefined),
       type: z.enum(['', 'internship', 'entry_level']).optional().default('').catch(''),
       workplace: z.enum(['any', 'remote', 'onsite']).optional().default('any').catch('any'),
       category: z.string().trim().max(60).optional().default('').catch(''),
@@ -65,7 +66,12 @@ export function publicRoutes(db = pool) {
 
   r.get('/jobs/:id', async (req, res) => {
     const jobId = idOr404(req.params.id, 'That job isn’t available.');
-    const job = await getJob(jobId, req.user?.role === 'student' ? req.user.id : null, db);
+    // The ZIP and distance the student searched with, so the details match the results list
+    const from = parse(z.object({
+      zip: z.string().trim().regex(/^\d{5}$/).optional().catch(undefined),
+      radius: z.coerce.number().int().min(1).max(MAX_RADIUS).optional().catch(undefined),
+    }), req.query);
+    const job = await getJob(jobId, req.user?.role === 'student' ? req.user.id : null, db, from);
     const canSeeHidden = req.user?.role === 'admin';
     if (!job || (!canSeeHidden && !['open', 'closed'].includes(job.status))) throw httpError(404, 'That job isn’t available.');
     res.json(job);

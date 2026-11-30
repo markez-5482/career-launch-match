@@ -5,6 +5,7 @@ import { buildSkillMatcher } from '../../src/lib/skills.js';
 import { SKILLS } from '../../src/data/skills.js';
 import { htmlToText, firstSentences } from '../../src/lib/text.js';
 import { parseLocationText, milesBetween } from '../../src/lib/geo.js';
+import { toDateInZone } from '../../src/lib/text.js';
 import { scoreJob } from '../../src/lib/scoring.js';
 import { inferCategory } from '../../src/lib/categories.js';
 import { formatUsPhone } from '../../src/lib/phone.js';
@@ -201,6 +202,11 @@ test('html to text and location parsing', () => {
   assert.equal(htmlToText('&lt;p&gt;Hello &amp;amp; welcome&lt;/p&gt;&lt;ul&gt;&lt;li&gt;One&lt;/li&gt;&lt;/ul&gt;'), 'Hello & welcome\n\n• One');
   assert.deepEqual(parseLocationText('Atlanta, GA'), { label: 'Atlanta, GA', city: 'Atlanta', state: 'GA', zip: null, remote: false });
   assert.equal(parseLocationText('Remote - US').remote, true);
+  assert.equal(parseLocationText('Remote - US').state, null);
+  // Remote jobs limited to one state, written different ways
+  for (const t of ['Remote - Arizona', 'Arizona (Remote)', 'Remote - US: Arizona', 'Remote, AZ']) assert.equal(parseLocationText(t).state, 'AZ', t);
+  assert.equal(parseLocationText('Remote - West Virginia').state, 'WV');
+  assert.equal(parseLocationText('Anywhere in the U.S.').state, null);
   assert.equal(parseLocationText('Denver, Colorado 80202').zip, '80202');
   assert.equal(parseLocationText('Denver, Colorado 80202').state, 'CO');
   const d = milesBetween(33.7525, -84.3888, 40.7484, -73.9967);
@@ -232,3 +238,14 @@ test('big-company boards: staff who hire students, doctorate fellowships and gra
   yes('Graduate Fellowship', 'For current PhD students.');
   yes('Associate Product Manager'); yes('Junior Account Executive'); no('Account Executive'); no('Associate Manager, Strategy & Operations');
 });
+
+test('closing dates without a time zone are read as Eastern time, whatever the server clock says', () => {
+  // USAJOBS: 11:59 pm Eastern (it used to be read as 11:59 pm UTC, about 5 hours early)
+  assert.equal(toDateInZone('2026-12-05T23:59:59.9970', 'America/New_York').toISOString(), '2026-12-06T04:59:59.997Z');
+  assert.equal(toDateInZone('2026-07-05T23:59:59', 'America/New_York').toISOString(), '2026-07-06T03:59:59.000Z', 'daylight saving time');
+  assert.equal(toDateInZone('2026-12-05', 'America/New_York').toISOString(), '2026-12-06T04:59:59.000Z', 'a date alone means the end of that day');
+  assert.equal(toDateInZone('2026-12-05T12:00:00Z').toISOString(), '2026-12-05T12:00:00.000Z', 'a time with its own zone is kept');
+  assert.equal(toDateInZone('2026-02-30'), null);
+  assert.equal(toDateInZone(''), null);
+});
+

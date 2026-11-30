@@ -192,7 +192,8 @@ main{width:100%;outline:none}
 .chip-check span:hover{border-color:var(--primary)}
 .chip-check input:checked + span{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
 .chip-check input:focus-visible + span{outline:2px solid var(--primary);outline-offset:2px}
-.segmented{display:inline-flex;padding:3px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border)}
+.segmented{display:inline-flex;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:3px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border)}
+.segmented button{flex:none;white-space:nowrap}
 .segmented button{border:0;background:none;padding:8px 14px;border-radius:9px;font-weight:600;color:var(--muted);cursor:pointer}
 .segmented button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:var(--shadow-sm)}
 
@@ -339,6 +340,8 @@ a.stat-tile:hover{border-color:var(--border-strong);box-shadow:var(--shadow)}
 .filters select{min-height:38px;padding:0 10px;border:1px solid var(--border-strong);border-radius:999px;background:var(--surface);font-size:.86rem;font-weight:600;color:var(--text)}
 .results-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:.9rem}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px;align-items:start}
+.split.split-empty{grid-template-columns:minmax(0,1fr)}
+.split.split-empty .detail-pane{display:none}
 .job-list{display:flex;flex-direction:column;gap:12px}
 .job-card{position:relative;display:flex;flex-direction:column;gap:10px;padding:18px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow-sm);cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .job-card:hover{border-color:var(--border-strong);box-shadow:var(--shadow)}
@@ -457,7 +460,7 @@ a.stat-tile:hover{border-color:var(--border-strong);box-shadow:var(--shadow)}
 .employer-said{margin-top:10px;display:inline-flex;gap:8px;align-items:center;padding:6px 10px;border-radius:10px;background:var(--violet-soft);color:var(--violet);font-size:.84rem;font-weight:600}
 
 /* ---------- Tables ---------- */
-.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+.table-wrap{position:relative;overflow-x:auto;border:1px solid var(--border);border-radius:14px;background:var(--surface)} /* relative: hidden labels inside scroll with the table instead of widening the page on phones */
 table.table{width:100%;border-collapse:collapse;font-size:.9rem}
 .table th{text-align:left;font-size:.74rem;font-weight:700;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;padding:12px 14px;border-bottom:1px solid var(--border);background:var(--surface-2);white-space:nowrap}
 .table td{padding:12px 14px;border-bottom:1px solid var(--border);vertical-align:top}

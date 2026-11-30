@@ -50,8 +50,17 @@ export function parseLocationText(text) {
     }
   }
   if (!out.state && parts.length === 1 && !out.remote) out.city = parts[0];
+  // Remote jobs limited to one state are written many ways: "Remote - Arizona", "Arizona (Remote)", "Remote - US: AZ".
+  // Knowing the state lets the search leave them out for students who live somewhere else.
+  if (out.remote && !out.state) {
+    const words = ` ${label.toLowerCase().replace(/[^a-z]+/g, ' ')} `;
+    const name = STATE_NAMES_LONGEST_FIRST.find((n) => words.includes(` ${n} `));
+    const code = name ? NAME_TO_CODE[name] : label.split(/[^A-Za-z]+/).find((t) => t.length === 2 && t === t.toUpperCase() && US_STATES[t]);
+    if (code) out.state = code;
+  }
   return out;
 }
+const STATE_NAMES_LONGEST_FIRST = Object.keys(NAME_TO_CODE).sort((a, b) => b.length - a.length); // "west virginia" before "virginia"
 
 /**
  * Fill in lat/lng for a location using the zip_codes table (by ZIP, else by city+state).

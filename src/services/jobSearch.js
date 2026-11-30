@@ -3,6 +3,13 @@ import { pool } from '../db.js';
 import { scoreJob, scoreLabel } from '../lib/scoring.js';
 import { getSkillCatalog } from './catalog.js';
 import { truncate, safeUrl } from '../lib/text.js';
+import { httpError } from '../http.js';
+
+// Distance search: 100 miles unless the student or the search asks for something else (1 to 500 miles).
+export const DEFAULT_RADIUS = 100;
+export const MAX_RADIUS = 500;
+export const RADIUS_OPTIONS = [10, 25, 50, 100, 150, 250, 500];
+const clampRadius = (r) => Math.min(MAX_RADIUS, Math.max(1, Math.round(Number(r) || DEFAULT_RADIUS)));
 
 const HAVERSINE = (latA, lngA, latB, lngB) =>
   `(3958.8 * 2 * asin(least(1, sqrt(power(sin(radians(${latB} - ${latA}) / 2), 2) + cos(radians(${latA})) * cos(radians(${latB})) * power(sin(radians(${lngB} - ${lngA}) / 2), 2)))))`;
@@ -65,11 +72,17 @@ export async function searchJobs(p, db = pool) {
   if (zip) {
     const { rows: [z] } = await db.query('select zip, city, state, lat, lng from zip_codes where zip = $1', [zip]);
     if (z) origin = z;
+    // A ZIP we can't place used to switch the distance limit off and show jobs from everywhere. Say so instead.
+    else if (p.zip) {
+      const msg = `We don’t recognize the ZIP code ${p.zip}. Check the 5 digits and try again.`;
+      throw httpError(400, msg, { fields: { zip: msg } });
+    }
   }
-  const radius = p.radius || ctx?.radiusMiles || 50;
+  const radius = clampRadius(p.radius || ctx?.radiusMiles || DEFAULT_RADIUS);
   const scoringCtx = ctx ? { ...ctx, ...(origin ? { lat: origin.lat, lng: origin.lng, hasLocation: true, radiusMiles: radius } : {}) } : null;
 
-  const where = [`j.status = 'open'`, 'j.duplicate_of is null'];
+  // A job past its closing date stays out of search even before the scheduler marks it closed
+  const where = [`j.status = 'open'`, 'j.duplicate_of is null', '(j.closes_at is null or j.closes_at >= now())'];
   if (p.q) {
     const qp = add(p.q);
     where.push(`(j.search_vector @@ websearch_to_tsquery('english', ${qp}) or j.title ilike '%' || ${add(p.q.replace(/[%_\\]/g, ''))} || '%' or j.company_name ilike '%' || ${add(p.q.replace(/[%_\\]/g, ''))} || '%')`);
@@ -81,22 +94,33 @@ export async function searchJobs(p, db = pool) {
   if (p.workplace === 'onsite') where.push(`j.workplace in ('onsite', 'hybrid')`);
 
   let distanceSql = 'null::float8';
+  let remoteSql = null;
   if (origin) {
     const lat = add(origin.lat), lng = add(origin.lng);
     distanceSql = `(select min(${HAVERSINE(lat, lng, 'l.lat', 'l.lng')}) from job_locations l where l.job_id = j.id and l.lat is not null)`;
-    const dLat = radius / 69;
-    const dLng = radius / (69 * Math.max(0.2, Math.cos((origin.lat * Math.PI) / 180)));
-    const rad = add(radius);
-    const near = `exists (select 1 from job_locations l where l.job_id = j.id and l.lat between ${lat}::float8 - ${add(dLat)} and ${lat}::float8 + ${add(dLat)}
+    // "Remote - Arizona" usually means you must live in Arizona: leave out remote jobs whose only places are other states
+    const st = add(origin.state);
+    where.push(`not (j.workplace = 'remote'
+      and exists (select 1 from job_locations l where l.job_id = j.id and l.label ~* '\\mremote\\M' and l.state is not null)
+      and not exists (select 1 from job_locations l where l.job_id = j.id and (l.state is null or l.state = ${st} or l.label !~* '\\mremote\\M')))`);
+    if (p.workplace !== 'remote') {
+      const dLat = radius / 69;
+      const dLng = radius / (69 * Math.max(0.2, Math.cos((origin.lat * Math.PI) / 180)));
+      const rad = add(radius);
+      const near = `exists (select 1 from job_locations l where l.job_id = j.id and l.lat between ${lat}::float8 - ${add(dLat)} and ${lat}::float8 + ${add(dLat)}
                    and l.lng between ${lng}::float8 - ${add(dLng)} and ${lng}::float8 + ${add(dLng)} and ${HAVERSINE(lat, lng, 'l.lat', 'l.lng')} <= ${rad})`;
-    const includeRemote = p.workplace !== 'onsite' && (p.includeRemote ?? ctx?.openToRemote ?? true);
-    where.push(includeRemote ? `(j.workplace = 'remote' or ${near})` : near);
+      // Only jobs with a location inside the radius: on-site, hybrid, or remote jobs based nearby.
+      // Remote jobs based anywhere else (for example "Phoenix, AZ; Flexible / Remote") are counted, not listed,
+      // so the page can offer them as a separate "Remote only" search.
+      if (p.workplace !== 'onsite') remoteSql = `select count(*)::int as n from jobs j where ${[...where, `j.workplace = 'remote'`, `not ${near}`].join(' and ')}`;
+      where.push(near);
+    }
   }
 
   const sql = `select ${CARD_COLUMNS}, ${distanceSql} as distance_miles
                  from jobs j where ${where.join(' and ')}
-                order by j.posted_at desc nulls last, j.id desc limit 1000`;
-  const { rows } = await db.query(sql, params);
+                order by j.posted_at desc nulls last, j.id desc limit 2000`;
+  const [{ rows }, remote] = await Promise.all([db.query(sql, params), remoteSql ? db.query(remoteSql, params) : null]);
 
   let saved = new Set();
   const apps = new Map();
@@ -121,24 +145,37 @@ export async function searchJobs(p, db = pool) {
   const sort = sorters[p.sort] ? p.sort : ctx ? 'match' : 'newest';
   cards.sort(sorters[sort]);
   const pageSize = Math.min(50, Math.max(1, p.pageSize || 20));
-  const page = Math.max(1, p.page || 1);
+  // A saved link to page 5 of a search that now has 2 pages shows the last page instead of an empty list
+  const page = Math.min(Math.max(1, p.page || 1), Math.max(1, Math.ceil(cards.length / pageSize)));
   return {
-    total: cards.length, page, pageSize, sort,
+    total: cards.length, page, pageSize, sort, workplace: p.workplace || 'any',
     origin: origin ? { zip: origin.zip, city: origin.city, state: origin.state, radius } : null,
+    remoteCount: remote ? remote.rows[0].n : 0,
     jobs: cards.slice((page - 1) * pageSize, page * pageSize),
   };
 }
 
-/** Full job details with personal score breakdown. */
-export async function getJob(id, userId, db = pool) {
+/**
+ * Full job details with personal score breakdown.
+ * opts.zip / opts.radius: the ZIP the student searched from, so the distance and score match the results list.
+ */
+export async function getJob(id, userId, db = pool, opts = {}) {
   const catalog = await getSkillCatalog(db);
-  const ctx = await loadStudentContext(db, userId);
+  let ctx = await loadStudentContext(db, userId);
+  if (opts.zip) {
+    const { rows: [z] } = await db.query('select lat, lng from zip_codes where zip = $1', [opts.zip]);
+    if (z) {
+      const from = { lat: z.lat, lng: z.lng, hasLocation: true };
+      ctx = ctx ? { ...ctx, ...from, radiusMiles: clampRadius(opts.radius || ctx.radiusMiles || DEFAULT_RADIUS) } : from;
+    }
+  } else if (ctx && opts.radius) ctx = { ...ctx, radiusMiles: clampRadius(opts.radius) };
   const params = [id];
   let distanceSql = 'null::float8';
   if (ctx?.lat != null) {
     params.push(ctx.lat, ctx.lng);
     distanceSql = `(select min(${HAVERSINE('$2', '$3', 'l.lat', 'l.lng')}) from job_locations l where l.job_id = j.id and l.lat is not null)`;
   }
+  const scoreCtx = userId ? ctx : null; // visitors get a distance but no personal score
   const { rows: [j] } = await db.query(
     `select j.*, ${distanceSql} as distance_miles,
             array(select skill_id from job_skills where job_id = j.id) as skill_ids,
@@ -149,7 +186,7 @@ export async function getJob(id, userId, db = pool) {
   const scored = scoreJob({
     jobType: j.job_type, workplace: j.workplace, category: j.category, majors: j.majors, skillIds: j.skill_ids,
     distanceMiles: j.distance_miles, title: j.title, description: j.description,
-  }, ctx);
+  }, scoreCtx);
   const skillName = (sid) => catalog.byId.get(sid)?.name;
   let saved = false, application = null;
   if (userId) {
@@ -170,7 +207,7 @@ export async function getJob(id, userId, db = pool) {
     locations: locations.map((l) => ({ label: l.label, city: l.city, state: l.state })),
     distanceMiles: j.distance_miles == null ? null : Math.round(j.distance_miles),
     skills: j.skill_ids.map((sid) => ({ id: sid, name: skillName(sid), have: (ctx?.skillIds || []).includes(sid) })).filter((s) => s.name),
-    match: ctx ? {
+    match: scoreCtx ? {
       score: scored.score, label: scoreLabel(scored.score), personalized: scored.personalized,
       parts: scored.parts.map(({ matchedIds: _m, missingIds: _x, ...rest }) => rest),
     } : null,

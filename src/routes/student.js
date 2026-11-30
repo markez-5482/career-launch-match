@@ -37,7 +37,7 @@ async function profilePayload(db, userId) {
   return {
     fullName: p.full_name, email: p.email, emailVerified: !!p.email_verified_at,
     headline: p.headline || '', school: p.school || '', major: p.major || '', degreeLevel: p.degree_level || '', gradYear: p.grad_year || null,
-    zip: p.zip || '', zipLabel: p.zip_city ? `${p.zip_city}, ${p.zip_state}` : '', radiusMiles: p.search_radius_miles ?? 50,
+    zip: p.zip || '', zipLabel: p.zip_city ? `${p.zip_city}, ${p.zip_state}` : '', radiusMiles: p.search_radius_miles ?? 100,
     openToRemote: p.open_to_remote ?? true, jobTypes: p.job_types || ['internship', 'entry_level'], interests: p.interests || [],
     phone: p.phone || '', linkedinUrl: p.linkedin_url || '', portfolioUrl: p.portfolio_url || '',
     skills: skills.map((s) => ({ id: s.id, name: s.name, category: s.category, source: s.source })),
@@ -72,7 +72,7 @@ export function studentRoutes(db = pool) {
       degreeLevel: z.enum(['', 'high_school', 'associate', 'bachelor', 'master', 'doctoral', 'bootcamp', 'other']).default(''),
       gradYear: z.coerce.number().int().min(1990).max(2100).nullable().optional(),
       zip: z.string().trim().regex(/^(\d{5})?$/, 'Enter a 5-digit ZIP code').default(''),
-      radiusMiles: z.coerce.number().int().refine((v) => [10, 25, 50, 100, 250].includes(v)).default(50),
+      radiusMiles: z.coerce.number().int().min(1, 'Choose a distance from 1 to 500 miles').max(500, 'Choose a distance from 1 to 500 miles').default(100),
       openToRemote: z.boolean().default(true),
       jobTypes: z.array(z.enum(['internship', 'entry_level'])).min(1, 'Pick at least one job type').default(['internship', 'entry_level']),
       interests: z.array(z.enum(CATEGORIES)).max(12).default([]),

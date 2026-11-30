@@ -52,7 +52,7 @@ Skills 40 · career interests 20 · job type 15 · location 15 · major 10. Fact
 
 ## Location search (`services/jobSearch.js`)
 
-The student’s ZIP code is turned into latitude/longitude. A quick bounding-box filter is followed by the exact haversine distance in SQL. Remote jobs are included when the student wants them.
+The ZIP code typed in the search (or the student’s profile ZIP) is turned into latitude/longitude. A quick bounding-box filter is followed by the exact haversine distance in SQL. The radius is 100 miles unless the search or the student’s profile says otherwise (1 to 500 miles). Only jobs with a location inside the radius are listed, including remote jobs based nearby. Remote jobs based anywhere else are counted and offered through the **Remote only** filter. Remote jobs limited to another state (“Remote - Arizona”) are left out. A ZIP code that isn’t in `zip_codes` returns a clear 400 error instead of a nationwide search.
 
 ## Reminders (`services/reminders.js`)
 

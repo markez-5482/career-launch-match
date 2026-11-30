@@ -5,6 +5,7 @@ import compression from 'compression';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
+import querystring from 'node:querystring';
 import { config, ROOT } from './config.js';
 import { pool as defaultPool } from './db.js';
 import { HttpError } from './http.js';
@@ -17,6 +18,8 @@ import { adminRoutes } from './routes/admin.js';
 
 export function createApp({ db = defaultPool, fetchImpl } = {}) {
   const app = express();
+  // PostgreSQL refuses the "null" character (%00) in text, which turned an odd search into an error page. Drop it.
+  app.set('query parser', (str) => querystring.parse(String(str).replace(/%00/gi, '')));
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy ? 1 : false);
   // Live site: always use https (the host's router tells us how the visitor connected)
@@ -67,6 +70,7 @@ export function createApp({ db = defaultPool, fetchImpl } = {}) {
   // ---------- API ----------
   const api = express.Router();
   api.use(express.json({ limit: '1mb' }));
+  api.use((req, _res, next) => { if (req.body && typeof req.body === 'object') req.body = dropNulls(req.body); next(); });
   api.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   api.use(loadUser(db));
   // Signed-in people each get their own allowance, so a whole campus on one Wi-Fi address isn't slowed down together
@@ -143,4 +147,12 @@ export function createApp({ db = defaultPool, fetchImpl } = {}) {
   });
 
   return app;
+}
+
+// Removes the "null" character from every string in a request body (PostgreSQL can't store it)
+function dropNulls(v) {
+  if (typeof v === 'string') return v.includes('\u0000') ? v.replace(/\u0000/g, '') : v;
+  if (Array.isArray(v)) return v.map(dropNulls);
+  if (v && typeof v === 'object') { for (const k of Object.keys(v)) v[k] = dropNulls(v[k]); return v; }
+  return v;
 }

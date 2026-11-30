@@ -366,7 +366,25 @@ Version 2.9 ("Signal night") gives the site its own look instead of the usual bl
   - Switching themes opens the new theme as a circle from the button.
   - Anyone whose device asks for less motion gets the same page with no animation.
 
-## 9. Launch checks (version 2.10)
+## 9. What changed in version 2.11
+
+- **Distance search fixed.** Searching from a ZIP code (for example Wake Forest, NC 27587) now lists only jobs within the chosen distance. Before, every remote job appeared in every search, including remote jobs based in Arizona.
+  - The distance is **100 miles** by default. Students can type any distance from 1 to 500 miles on the search page, or set it on their profile. Profiles still on the old 50-mile default move to 100.
+  - When nothing is nearby, the page says **“No results found within this area”**, with buttons to search a wider area or see remote jobs.
+  - Remote jobs have their own **Remote only** filter. The results line also shows a link such as “3 remote jobs you can do from anywhere”. Remote jobs limited to another state (“Remote - Arizona”) are left out.
+  - A ZIP code the site doesn’t know now says so, instead of quietly showing jobs from everywhere.
+- **Remote jobs say “Remote”.** Cards show “Remote” with no city or distance. Where the company is based appears only on the opened posting (“Remote · based in Phoenix, AZ”).
+- **Details match the search.** The distance and match score in a job’s details (and on the job page on phones) are measured from the ZIP code you searched, not only your profile ZIP.
+- **Closing times fixed.** USAJOBS closing times are 11:59 pm Eastern. They were read as 11:59 pm UTC, so federal jobs disappeared about 5 hours early. Employer and custom-feed closing dates now also mean 11:59 pm Eastern on that day. Jobs past their closing time never appear in search, even before the scheduler closes them.
+- **Smaller fixes.**
+  - A search containing a hidden “null” character no longer causes an error page.
+  - An old link to a page past the end of the results shows the last page.
+  - Distances like 12.5 are rounded instead of ignored.
+  - Admin tables and the Companies filter tabs no longer run off the side of a phone screen.
+  - A missing job page now has a proper page heading for screen readers.
+- **Tests:** 49 automated tests, including the Wake Forest and Arizona cases.
+
+## 10. Launch checks (version 2.10)
 
 Checked before going live:
 - **Access:** students can't open each other's resumes or applications. Employers only see their own applicants. Only admins can use admin tools. All of this is covered by automated tests.
