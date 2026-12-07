@@ -86,59 +86,158 @@ export function startWelcomeTour() {
     { target: navItem('/tracker'), title: 'Application tracker', text: 'Every job you apply to lands here. We remind you when it’s time to follow up.' },
     { target: '.topbar .bell', title: 'Notifications', text: 'Reminders and updates show up here. We email them to you too.', optional: true },
     { target: '.user-chip', title: 'Your account', text: 'Click your name to change email settings or your password, or to sign out.', optional: true },
-    // Finish on the exact step to do next, so nobody has to figure out where to start
+    // Finish on the exact step to do next, with a button that starts it, so nobody has to figure out where to start
     { target: '#firstSteps .onboard-step.is-next', wait: 800, title: 'You’re ready!',
-      text: document.querySelector('#firstSteps .onboard-step.is-next')
-        ? 'Start with this highlighted step. Click its green button and we’ll show you exactly what to click.'
-        : 'Explore your matches, and we’ll remind you when it’s time to follow up.' },
+      text: 'Explore your matches, and we’ll remind you when it’s time to follow up.',
+      load: () => {
+        const next = session.me?.user ? checklistSteps(session.me).find((s) => !s.done) : null;
+        const go = next && stepAction(next);
+        if (!go) return {};
+        return {
+          text: `Start with this highlighted step: ${next.title.toLowerCase()}. We’ll show you exactly what to click.`,
+          actions: [{ label: 'Got it' }, { label: go.label, primary: true, run: go.run }],
+        };
+      } },
   ], {
     name: 'Welcome tour', doneLabel: 'Got it', skipLabel: 'Skip tour',
-    onDone: () => {
+    onDone: (completed, action) => {
       markTourDone();
+      if (action?.run) return action.run();
       document.querySelector('#firstSteps .onboard-step.is-next .btn')?.focus({ preventScroll: true });
     },
   });
 }
 
-// Short guides that open on the page where the work happens
-const backHome = { title: 'Nice work!', text: 'This step is done. Go back to your home page to see the next one.' };
+// Short guides that open on the page where the work happens.
+// Each one ends on a card that offers the next step right there, so nobody has to go back to the home page
+// to keep going. After saving a job, that means applying to the same job.
+const GUIDE_PAGE = { resume: '/profile', details: '/profile', save: '/jobs', apply: '/jobs' };
+const APPLY_BUTTON = '.jd [data-quick-apply], .jd [data-apply-external]';
+const visible = (sel) => [...document.querySelectorAll(sel)].some((el) => el.getClientRects().length > 0);
+
+/** Open a guide: right here if we're already on its page, otherwise go to the page and it opens there. */
+function openGuide(href) {
+  const url = new URL(href, location.origin);
+  const name = url.searchParams.get('guide');
+  if (name && url.pathname === location.pathname && GUIDE_PAGE[name] === url.pathname) startPageGuide(name);
+  else navigate(url.pathname + url.search);
+}
+
+async function resendEmail() {
+  try {
+    await api.post('/auth/resend-verification');
+    toast(`Sent! Check ${session.me.user.email} (and your spam folder).`);
+  } catch (err) { toastError(err); }
+}
+
+/** The button that starts a checklist step, as { label, run }. */
+function stepAction(step) {
+  if (step.key === 'apply' && visible(APPLY_BUTTON)) return { label: 'Apply to this job', run: () => startPageGuide('apply', { startAt: 1 }) };
+  if (step.action?.href) return { label: step.action.label, run: () => openGuide(step.action.href) };
+  if (step.action?.run === 'resend') return { label: 'Email me the link again', run: resendEmail };
+  return null;
+}
+
+/** What to offer when a guide ends: the step that naturally comes next, else the next one not done yet. */
+function nextStep(steps, key) {
+  const i = steps.findIndex((s) => s.key === key);
+  const after = steps.slice(i + 1);
+  if (key === 'save') { // they just saved a job, so applying to it comes next, even if they've applied to another one before
+    const apply = steps.find((s) => s.key === 'apply');
+    if (apply && visible(APPLY_BUTTON)) return apply;
+  }
+  return after.find((s) => !s.done) || steps.slice(0, Math.max(0, i)).find((s) => !s.done) || null;
+}
+
+function takeApplyAfterResume() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem('clm.applyAfterResume') || 'null');
+    sessionStorage.removeItem('clm.applyAfterResume');
+    return v && /^\/jobs\/\d+\?apply=1$/.test(v.href) ? v : null;
+  } catch { return null; }
+}
+
+function finishCard(key) {
+  return {
+    title: 'Nice work!',
+    text: 'This step is done.',
+    back: false,
+    load: async () => {
+      await refreshMe();
+      if (!session.me?.user) return {};
+      const steps = checklistSteps(session.me);
+      const here = steps.find((s) => s.key === key);
+      const waiting = key === 'resume' && here?.done ? takeApplyAfterResume() : null;
+      if (waiting) { // they came here from Quick apply: take them back to finish that application
+        return {
+          text: `You finished “${here.title}.” Now you can finish applying to ${waiting.title}.`,
+          actions: [{ label: 'Back to my steps' }, { label: 'Finish applying', primary: true, run: () => navigate(waiting.href) }],
+        };
+      }
+      const next = nextStep(steps, key);
+      const go = next && stepAction(next);
+      const doneText = here?.done ? `You finished “${here.title}.”` : 'That’s how it works. This step checks itself off once you finish it.';
+      if (!go) {
+        return {
+          title: here?.done ? 'Nice work!' : 'That’s how it works',
+          text: `${doneText} ${steps.every((s) => s.done) ? 'You finished every step. Keep applying, and we’ll remind you when to follow up.' : ''}`.trim(),
+          actions: [{ label: 'Back to my steps', primary: true }],
+        };
+      }
+      const nextText = key === 'save' && next.key === 'apply' && go.label === 'Apply to this job'
+        ? 'Ready to apply? We’ll walk you through applying to the job you just saved.'
+        : next.key === 'email' ? `${steps.filter((s) => !s.done).length === 1 ? 'Last step' : 'Next up'}: confirm your email. Click the link we sent to ${session.me.user.email}.`
+          : `Next up: ${next.title.toLowerCase()}.`;
+      return {
+        title: here?.done ? 'Nice work!' : 'That’s how it works',
+        text: `${doneText} ${nextText}`,
+        actions: [{ label: 'Back to my steps' }, { label: go.label, primary: true, run: go.run }],
+      };
+    },
+  };
+}
+
 export const PAGE_GUIDES = {
   resume: [
     { target: '#drop', title: 'Upload your resume', text: 'Click this box and pick your resume file (PDF or Word). You can also drag the file onto the box.', do: 'Click the highlighted box', advanceWhen: '#foundForm, #found .banner-success' },
     { target: '#foundForm button[type=submit]', title: 'Add the skills we found', text: 'We read these skills from your resume. Click this button to add them to your profile.', do: 'Click “Add” to save the skills', advanceWhen: '#found .banner-success', optional: true, wait: 2500 },
     { target: '#resumeList', title: 'Your resume is saved', text: 'It’s listed here. You can keep up to 10 versions, and your default one is used when you apply.' },
-    backHome,
+    finishCard('resume'),
   ],
   details: [
     { target: '[name=school]', title: 'Type your school', text: 'Type the name of your college or university.' },
     { target: '[name=major]', title: 'Type your major', text: 'For example: Computer Science, Nursing or Marketing.' },
     { target: '[name=gradYear]', title: 'Pick your graduation year', text: 'Choose the year you expect to graduate.' },
     { target: '#profileForm button[type=submit]', title: 'Save', text: 'Click Save. Your job matches update right away.', do: 'Click the highlighted button', advanceWhen: '#savedNote:not(:empty)' },
-    backHome,
+    finishCard('details'),
   ],
   save: [
     { target: '#jobList .job-card', title: 'Pick a job', text: 'These are jobs near you. Click any job to read about it.', do: 'Click the highlighted job', advanceOnClick: true },
     { target: '.jd [data-save]', title: 'Save it', text: 'Click Save. The job goes into your Saved jobs list so you can come back to it.', do: 'Click Save', advanceWhen: '.jd [data-save][aria-pressed="true"]' },
     { target: navItem('/saved'), title: 'Find it later', text: 'Your saved jobs are always here. We remind you before they close.' },
-    backHome,
+    finishCard('save'),
   ],
   apply: [
     { target: '#jobList .job-card', title: 'Pick a job', text: 'Click a job you’d like to apply to.', do: 'Click the highlighted job', advanceOnClick: true },
-    { target: '.jd [data-quick-apply], .jd [data-apply-external]', title: 'Apply', text: 'Click Apply. “Quick apply” sends your saved resume in one click. For other jobs we open the official site and give you a short checklist.' },
+    { target: APPLY_BUTTON, title: 'Apply', text: 'Click Apply. “Quick apply” sends your saved resume in one click. For other jobs we open the official site and give you a short checklist.', do: 'Click the highlighted button', advanceWhen: '.jd a[href^="/tracker?app="]' },
     { target: '.jd [data-track]', title: 'Applied somewhere else?', text: 'Click Track to add a job to your tracker without applying here.', optional: true },
     { target: navItem('/tracker'), title: 'Your tracker', text: 'Every application shows up here. We remind you when it’s time to follow up.' },
-    backHome,
+    finishCard('apply'),
   ],
 };
 
-export function startPageGuide(name) {
+export function startPageGuide(name, { startAt = 0 } = {}) {
   const steps = PAGE_GUIDES[name];
   if (!steps) return;
   startGuide(steps, {
     name: 'Show me how',
     skipLabel: 'Stop',
     doneLabel: 'Back to my steps',
-    onDone: async (completed) => { if (completed) { await refreshMe(); navigate('/'); } },
+    startAt,
+    onDone: async (completed, action) => {
+      if (action?.run) return action.run();
+      if (completed) { await refreshMe(); navigate('/'); }
+    },
   });
 }
 

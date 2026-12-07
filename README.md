@@ -366,7 +366,18 @@ Version 2.9 ("Signal night") gives the site its own look instead of the usual bl
   - Switching themes opens the new theme as a circle from the button.
   - Anyone whose device asks for less motion gets the same page with no animation.
 
-## 9. What changed in version 2.11
+## 9. What changed in version 2.11.1
+
+- **The "show me how" walkthroughs no longer end in a dead end.** Before, the last card of every walkthrough said "Nice work!" and only offered **Back** or **Back to my steps**, so students had to go back to the home page to keep going. Now the last card offers the next step right there:
+  - After saving a job: **Apply to this job** walks you through applying to the job you just saved.
+  - After adding a resume: **Add my details**. After adding your details: **Find a job to save**. After applying: **Email me the link again** (to confirm your email).
+  - **Back to my steps** is still there, and the useless **Back** button is gone from the last card.
+  - If a walkthrough is skipped through without doing the step, the card says the step checks itself off once it's done, instead of "Nice work!"
+- **The welcome tour ends with a button for your first step** (for example **Add my resume**), not just "Got it".
+- **The apply walkthrough moves on by itself** once you've applied, like the other walkthroughs.
+- **Quick apply without a resume:** **Upload a resume** now starts the resume walkthrough, and when you finish, **Finish applying** takes you straight back to the job with the application form open. Before, the apply walkthrough kept pointing at a button that wasn't on the page.
+
+## 9b. What changed in version 2.11
 
 - **Distance search fixed.** Searching from a ZIP code (for example Wake Forest, NC 27587) now lists only jobs within the chosen distance. Before, every remote job appeared in every search, including remote jobs based in Arizona.
   - The distance is **100 miles** by default. Students can type any distance from 1 to 500 miles on the search page, or set it on their profile. Profiles still on the old 50-mile default move to 100.

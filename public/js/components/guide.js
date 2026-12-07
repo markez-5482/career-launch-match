@@ -11,6 +11,9 @@ import { esc, icon } from '../ui.js';
  *   advanceWhen?: selector     move on when this appears on the page
  *   optional?: true            skip the step if its target isn't on this screen
  *   nextLabel?, wait?: ms to wait for the target (default 4000)
+ *   load?: async () => ({ title?, text?, actions? })   filled in just before the step shows
+ *   actions?: [{ label, primary?, run? }]   buttons for the last step; the guide closes and run() is called
+ *   back?: false               hide the Back button (a "you're done" card has nothing to go back to)
  * }
  */
 let current = null;
@@ -26,7 +29,7 @@ function find(target) {
 
 export const guideRunning = () => !!current;
 
-export function stopGuide(completed = false) {
+export function stopGuide(completed = false, action = null) {
   if (!current) return;
   const g = current;
   current = null;
@@ -34,10 +37,10 @@ export function stopGuide(completed = false) {
   g.root.remove();
   document.body.classList.remove('guide-on');
   if (g.returnFocus && document.contains(g.returnFocus)) g.returnFocus.focus({ preventScroll: true });
-  g.onDone?.(completed);
+  g.onDone?.(completed, action);
 }
 
-export function startGuide(steps, { onDone, doneLabel = 'Done', skipLabel = 'Skip tour', name = 'Guide' } = {}) {
+export function startGuide(steps, { onDone, doneLabel = 'Done', skipLabel = 'Skip tour', name = 'Guide', startAt = 0 } = {}) {
   stopGuide(false);
   const root = document.createElement('div');
   root.className = 'guide';
@@ -49,7 +52,8 @@ export function startGuide(steps, { onDone, doneLabel = 'Done', skipLabel = 'Ski
   const spot = root.querySelector('.guide-spot');
   const tip = root.querySelector('.guide-tip');
 
-  const g = { root, onDone, returnFocus: document.activeElement, i: -1, el: null, token: 0, raf: 0, stepCleanup: null };
+  const first = Math.min(Math.max(0, startAt), steps.length - 1); // a guide picked up partway has nothing to go back to
+  const g = { root, onDone, returnFocus: document.activeElement, i: -1, el: null, token: 0, raf: 0, stepCleanup: null, actions: [] };
   current = g;
 
   // Keep the outline and the card glued to the target while the page scrolls or changes size
@@ -88,6 +92,10 @@ export function startGuide(steps, { onDone, doneLabel = 'Done', skipLabel = 'Ski
 
   const render = (i, total, step) => {
     const last = i === total - 1;
+    g.actions = last && step.actions?.length ? step.actions : [];
+    const buttons = g.actions.length
+      ? g.actions.map((a, k) => `<button type="button" class="btn ${a.primary ? 'btn-primary' : 'btn-outline'} btn-sm" data-g="act" data-k="${k}">${esc(a.label)}</button>`).join('')
+      : `<button type="button" class="btn btn-primary btn-sm" data-g="next">${esc(last ? doneLabel : step.nextLabel || 'Next')}</button>`;
     tip.innerHTML = `
       <p class="guide-count">${total > 1 ? `Step ${i + 1} of ${total}` : esc(name)}</p>
       <h3 class="guide-title">${esc(step.title)}</h3>
@@ -96,16 +104,16 @@ export function startGuide(steps, { onDone, doneLabel = 'Done', skipLabel = 'Ski
       <div class="guide-actions">
         ${last ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-g="skip">${esc(skipLabel)}</button>`}
         <span class="spacer"></span>
-        ${i > 0 ? '<button type="button" class="btn btn-outline btn-sm" data-g="back">Back</button>' : ''}
-        <button type="button" class="btn btn-primary btn-sm" data-g="next">${esc(last ? doneLabel : step.nextLabel || 'Next')}</button>
+        ${i > first && step.back !== false ? '<button type="button" class="btn btn-outline btn-sm" data-g="back">Back</button>' : ''}
+        ${buttons}
       </div>
       <div class="guide-dots" aria-hidden="true">${total > 1 ? steps.map((_, k) => `<span class="${k === i ? 'on' : k < i ? 'past' : ''}"></span>`).join('') : ''}</div>`;
-    tip.querySelector('[data-g="next"]').focus({ preventScroll: true });
+    (tip.querySelector('[data-g="next"], [data-g="act"].btn-primary') || tip.querySelector('[data-g]'))?.focus({ preventScroll: true });
   };
 
   const show = async (i, dir = 1) => {
     if (current !== g) return;
-    if (i < 0) i = 0;
+    if (i < first) i = first;
     if (i >= steps.length) return stopGuide(true);
     g.stepCleanup?.(); g.stepCleanup = null;
     const token = ++g.token;
@@ -124,8 +132,16 @@ export function startGuide(steps, { onDone, doneLabel = 'Done', skipLabel = 'Ski
         if (r.top < 70 || r.bottom > window.innerHeight - 20) el.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' });
       }
     }
+    let view = step;
+    if (step.load) {
+      if (!step.target) tip.innerHTML = '<p class="guide-text muted">One moment…</p>';
+      let extra = {};
+      try { extra = (await step.load()) || {}; } catch { /* show the step as written */ }
+      if (token !== g.token || current !== g) return;
+      view = { ...step, ...extra };
+    }
     g.el = el;
-    render(i, steps.length, step);
+    render(i, steps.length, view);
 
     const offs = [];
     if (el && step.advanceOnClick) {
@@ -144,6 +160,7 @@ export function startGuide(steps, { onDone, doneLabel = 'Done', skipLabel = 'Ski
     const b = e.target.closest('[data-g]');
     if (!b) return;
     if (b.dataset.g === 'next') show(g.i + 1, 1);
+    else if (b.dataset.g === 'act') stopGuide(true, g.actions[Number(b.dataset.k)] || null);
     else if (b.dataset.g === 'back') show(g.i - 1, -1);
     else stopGuide(false);
   });
@@ -162,5 +179,5 @@ export function startGuide(steps, { onDone, doneLabel = 'Done', skipLabel = 'Ski
     document.removeEventListener('keydown', onKey);
   };
   g.raf = requestAnimationFrame(place);
-  show(0);
+  show(first);
 }

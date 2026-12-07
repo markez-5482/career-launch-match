@@ -200,8 +200,12 @@ export async function quickApply(job) {
     const go = await openModal(`<div class="modal-inner">
       <header class="modal-head"><h2>Add a resume first</h2><button type="button" class="icon-btn sm plain" data-close aria-label="Close">${icon('x')}</button></header>
       <div class="modal-body"><p class="muted">Quick apply sends your saved resume to ${esc(job.companyName)}. Upload a PDF or Word resume to your profile, then come back.</p></div>
-      <footer class="modal-foot"><button type="button" class="btn btn-ghost" data-close>Cancel</button><a class="btn btn-primary" href="/profile#resumes" data-go>Upload a resume</a></footer></div>`,
-    { onOpen: (dlg) => dlg.querySelector('[data-go]').addEventListener('click', () => closeModal(dlg, true)) });
+      <footer class="modal-foot"><button type="button" class="btn btn-ghost" data-close>Cancel</button><a class="btn btn-primary" href="${role() === 'student' ? '/profile?guide=resume' : '/profile#resumes'}" data-go>Upload a resume</a></footer></div>`,
+    { onOpen: (dlg) => dlg.querySelector('[data-go]').addEventListener('click', () => {
+      // After the resume is uploaded, the resume walkthrough offers to bring the student back to finish this application
+      try { sessionStorage.setItem('clm.applyAfterResume', JSON.stringify({ href: `/jobs/${job.id}?apply=1`, title: job.title })); } catch { /* ignore */ }
+      closeModal(dlg, true);
+    }) });
     return go ? 'redirect' : null;
   }
   return openModal(`
